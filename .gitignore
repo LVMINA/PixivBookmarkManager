@@ -1,0 +1,24 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+*.db
+*.db-shm
+*.db-wal
+.vs/
+
+# Frontend / Node
+src/frontend/node_modules/
+src/frontend/.vite/
+src/frontend/dist/
+
+# Runtime local data & caches (root-anchored so Core/Data/ source folder is not ignored on Windows)
+/data/
+/cache/
+/downloads/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
