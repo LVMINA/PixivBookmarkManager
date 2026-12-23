@@ -6,7 +6,7 @@ namespace PixivBookmarkManager.Core.Services;
 
 public class PixivApiClient : IPixivApiClient
 {
-    private const string DefaultUserAgent =
+    public const string DefaultUserAgent =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
     private readonly ISettingsService _settingsService;
@@ -165,10 +165,10 @@ public class PixivApiClient : IPixivApiClient
 
                 var isMasked = item.TryGetProperty("isMasked", out var maskedProp) && maskedProp.ValueKind == JsonValueKind.True;
                 var title = ReadString(item, "title");
-                var isDeletedPlaceholder = string.Equals(title, "-----", StringComparison.Ordinal) || isMasked;
-
+                var thumbUrl = ReadString(item, "url");
                 var authorId = ReadLong(item, "userId");
                 var authorName = ReadString(item, "userName");
+                var isDeletedPlaceholder = IsPlaceholderWork(isMasked, authorId, title, thumbUrl);
                 if (authorId <= 0)
                 {
                     authorId = 0;
@@ -213,7 +213,7 @@ public class PixivApiClient : IPixivApiClient
                     PageCount: Math.Max(1, ReadInt(item, "pageCount", 1)),
                     XRestrict: ReadInt(item, "xRestrict"),
                     BookmarkId: bookmarkId,
-                    ThumbUrl: ReadString(item, "url"),
+                    ThumbUrl: thumbUrl,
                     Width: ReadInt(item, "width"),
                     Height: ReadInt(item, "height"),
                     IsAvailable: !isDeletedPlaceholder,
@@ -380,6 +380,32 @@ public class PixivApiClient : IPixivApiClient
         await sourceStream.CopyToAsync(fileStream, ct);
         await fileStream.FlushAsync(ct);
         return fileStream.Length;
+    }
+
+    internal static bool IsPlaceholderWork(bool isMasked, long userId, string? title, string? thumbUrl)
+    {
+        if (isMasked || userId <= 0)
+        {
+            return true;
+        }
+
+        if (string.Equals(title?.Trim(), "-----", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(thumbUrl))
+        {
+            if (thumbUrl.Contains("limit_unknown", StringComparison.OrdinalIgnoreCase) ||
+                thumbUrl.Contains("pic_deleted", StringComparison.OrdinalIgnoreCase) ||
+                thumbUrl.Contains("/common/images/no_image", StringComparison.OrdinalIgnoreCase) ||
+                thumbUrl.Contains("s.pximg.net/www/images/common/no_profile", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static string NormalizePhpSessId(string? phpSessId)

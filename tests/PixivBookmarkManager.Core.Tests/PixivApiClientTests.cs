@@ -55,4 +55,17 @@ public class PixivApiClientTests
         Assert.Throws<ArgumentException>(() => pool.GetClient("127.0.0.1:7890"));
         Assert.Throws<ArgumentException>(() => pool.GetClient("ftp://127.0.0.1:21"));
     }
+
+    [Theory]
+    [InlineData(true, 100, "Normal", "https://i.pximg.net/c/250x250/1.jpg", true)]
+    [InlineData(false, 0, "Normal", "https://i.pximg.net/c/250x250/1.jpg", true)]
+    [InlineData(false, 100, "-----", "https://i.pximg.net/c/250x250/1.jpg", true)]
+    [InlineData(false, 100, "Normal", "https://s.pximg.net/common/images/limit_unknown_360.png", true)]
+    [InlineData(false, 100, "Normal", "https://s.pximg.net/www/images/pic_deleted.png", true)]
+    [InlineData(false, 100, "Normal", "https://i.pximg.net/c/250x250/12345_p0.jpg", false)]
+    public void IsPlaceholderWork_DetectsDeletedAndPrivatePlaceholders(
+        bool isMasked, long userId, string title, string thumbUrl, bool expected)
+    {
+        Assert.Equal(expected, PixivApiClient.IsPlaceholderWork(isMasked, userId, title, thumbUrl));
+    }
 }

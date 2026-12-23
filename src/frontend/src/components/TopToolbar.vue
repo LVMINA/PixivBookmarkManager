@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type {
+  AvailabilityFilter,
   DownloadStatusDto,
   IllustQueryRequest,
   SortBy,
@@ -22,6 +23,7 @@ const emit = defineEmits<{
   'update:visibility': [value: VisibilityFilter]
   'update:xRestrict': [value: number | null]
   'update:isDownloaded': [value: boolean | null]
+  'update:availability': [value: AvailabilityFilter]
   'update:sortBy': [value: SortBy]
   'update:search': [value: string]
   'clear-artist': []
@@ -58,6 +60,13 @@ const downloadedValue = computed({
   },
   set: (value: string) => {
     emit('update:isDownloaded', value === 'all' ? null : value === 'yes')
+  },
+})
+
+const availabilityValue = computed({
+  get: () => props.query.availability ?? 'available',
+  set: (value: AvailabilityFilter) => {
+    emit('update:availability', value)
   },
 })
 
@@ -190,7 +199,7 @@ const isBusy = computed(() => props.syncStatus.isRunning || props.downloadStatus
           本地对账
         </button>
         <button type="button" class="btn" @click="emit('open-settings')">
-          设置
+          登录 / 设置
         </button>
       </div>
     </div>
@@ -222,6 +231,15 @@ const isBusy = computed(() => props.syncStatus.isRunning || props.downloadStatus
             <option value="all">全部</option>
             <option value="no">未下载</option>
             <option value="yes">已下载</option>
+          </select>
+        </label>
+
+        <label class="filter-label">
+          <span>有效性</span>
+          <select v-model="availabilityValue" class="control-select" title="隐藏或查看已删除/非公开占位作品">
+            <option value="available">隐藏失效/非公开</option>
+            <option value="all">显示全部（含失效）</option>
+            <option value="unavailable">仅看已失效/非公开</option>
           </select>
         </label>
 

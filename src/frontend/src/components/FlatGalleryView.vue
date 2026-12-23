@@ -12,6 +12,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  'open-viewer': [illustId: number]
   'toggle-select': [illustId: number]
   'toggle-tag': [tagName: string]
   'filter-artist': [artistId: number, artistName: string]
@@ -35,11 +36,11 @@ const totalPages = computed(() =>
     <div v-if="!loading && result.items.length === 0" class="empty-state">
       <h3>暂无符合条件的作品</h3>
       <p>
-        如果你是首次使用，请先点击「设置」配置 PHPSESSID Cookie 与代理，然后执行「增量同步」或「全量同步」拉取收藏列表。
+        如果是首次使用，请点击「登录 / 设置」通过官方窗口安全登录 Pixiv 账号，再执行「增量同步」或「全量同步」拉取收藏列表。
       </p>
       <div style="display: flex; gap: 8px; margin-top: 6px">
         <button type="button" class="btn btn-primary" @click="emit('open-settings')">
-          打开设置
+          登录 / 设置
         </button>
         <button type="button" class="btn" @click="emit('sync-incremental')">
           立即增量同步
@@ -55,6 +56,7 @@ const totalPages = computed(() =>
         :selected="selectedIds.has(illust.illustId)"
         :active-tags="activeTags"
         :thumb-refresh-key="thumbRefreshKey"
+        @open-viewer="emit('open-viewer', $event)"
         @toggle-select="emit('toggle-select', $event)"
         @toggle-tag="emit('toggle-tag', $event)"
         @filter-artist="(uid, name) => emit('filter-artist', uid, name)"

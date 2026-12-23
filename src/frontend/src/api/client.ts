@@ -1,10 +1,12 @@
 import type {
   ArtistGroupsResponse,
+  AuthCapabilitiesDto,
   BatchDownloadRequest,
   ConnectionTestResult,
   DownloadStatusDto,
   HealthResponse,
   IllustDto,
+  IllustMediaDetailDto,
   IllustQueryRequest,
   PagedResult,
   ReconcileResultDto,
@@ -71,6 +73,27 @@ export function getThumbUrl(illustId: number): string {
 export const apiClient = {
   getHealth(): Promise<HealthResponse> {
     return request<HealthResponse>('/api/health')
+  },
+
+  getAuthCapabilities(): Promise<AuthCapabilitiesDto> {
+    return request<AuthCapabilitiesDto>('/api/auth/capabilities')
+  },
+
+  startInteractiveLogin(proxyUrl?: string): Promise<ConnectionTestResult> {
+    return request<ConnectionTestResult>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ proxyUrl: proxyUrl ?? null }),
+    })
+  },
+
+  logout(): Promise<{ success: boolean }> {
+    return request<{ success: boolean }>('/api/auth/logout', {
+      method: 'POST',
+    })
+  },
+
+  getIllustMedia(illustId: number): Promise<IllustMediaDetailDto> {
+    return request<IllustMediaDetailDto>(`/api/illusts/${illustId}/media`)
   },
 
   getSettings(): Promise<SettingsDto> {

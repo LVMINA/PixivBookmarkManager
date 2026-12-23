@@ -3,6 +3,7 @@ import { apiClient } from '../api/client'
 import type {
   ArtistGroupDto,
   ArtistGroupsResponse,
+  AvailabilityFilter,
   DownloadStatusDto,
   IllustDto,
   IllustQueryRequest,
@@ -27,11 +28,13 @@ export function useGalleryState() {
   const infoBanner = ref<string | null>(null)
   const settingsOpen = ref(false)
   const thumbRefreshKey = ref(0)
+  const activeViewerIllustId = ref<number | null>(null)
 
   const query = reactive<IllustQueryRequest>({
     visibility: null,
     xRestrict: null,
     isDownloaded: null,
+    availability: 'available',
     artistId: null,
     search: '',
     tagMode: 'AND',
@@ -101,18 +104,37 @@ export function useGalleryState() {
 
   const selectedCount = computed(() => selectedIds.value.size)
 
-  const visibleIllustIds = computed<number[]>(() => {
+  const visibleIllusts = computed<IllustDto[]>(() => {
     if (viewMode.value === 'flat') {
-      return illustsResult.value.items.map((item) => item.illustId)
+      return illustsResult.value.items
     }
-    const ids: number[] = []
+    const list: IllustDto[] = []
     for (const group of artistGroupsResult.value.groups) {
       for (const illust of group.illusts) {
-        ids.push(illust.illustId)
+        list.push(illust)
       }
     }
-    return ids
+    return list
   })
+
+  const visibleIllustIds = computed<number[]>(() =>
+    visibleIllusts.value.map((item) => item.illustId),
+  )
+
+  const activeViewerIndex = computed(() => {
+    if (activeViewerIllustId.value === null) return -1
+    return visibleIllusts.value.findIndex((item) => item.illustId === activeViewerIllustId.value)
+  })
+
+  const activeViewerIllust = computed<IllustDto | null>(() => {
+    const idx = activeViewerIndex.value
+    return idx >= 0 ? visibleIllusts.value[idx] : null
+  })
+
+  const canPrevViewer = computed(() => activeViewerIndex.value > 0)
+  const canNextViewer = computed(
+    () => activeViewerIndex.value >= 0 && activeViewerIndex.value < visibleIllusts.value.length - 1,
+  )
 
   const visibleSelectedCount = computed(() => {
     let count = 0
@@ -140,6 +162,7 @@ export function useGalleryState() {
       visibility: query.visibility ?? null,
       xRestrict: query.xRestrict ?? null,
       isDownloaded: query.isDownloaded ?? null,
+      availability: query.availability ?? 'available',
       artistId: query.artistId ?? null,
       search: trimmedSearch.length > 0 ? trimmedSearch : null,
       tagMode: query.tagMode,
@@ -347,6 +370,34 @@ export function useGalleryState() {
     resetPageAndRefresh()
   }
 
+  function setAvailability(value: AvailabilityFilter) {
+    if (query.availability === value) return
+    query.availability = value
+    resetPageAndRefresh()
+  }
+
+  function openViewer(illustId: number) {
+    activeViewerIllustId.value = illustId
+  }
+
+  function closeViewer() {
+    activeViewerIllustId.value = null
+  }
+
+  function openPrevViewer() {
+    const idx = activeViewerIndex.value
+    if (idx > 0) {
+      activeViewerIllustId.value = visibleIllusts.value[idx - 1].illustId
+    }
+  }
+
+  function openNextViewer() {
+    const idx = activeViewerIndex.value
+    if (idx >= 0 && idx < visibleIllusts.value.length - 1) {
+      activeViewerIllustId.value = visibleIllusts.value[idx + 1].illustId
+    }
+  }
+
   function setSortBy(value: SortBy) {
     if (query.sortBy === value) return
     query.sortBy = value
@@ -528,6 +579,21 @@ export function useGalleryState() {
     }
   }
 
+  async function downloadSingleIllust(illustId: number, skipExisting = true) {
+    clearBanners()
+    try {
+      const status = await apiClient.startDownloads({
+        illustIds: [illustId],
+        skipExisting,
+      })
+      downloadStatus.value = status
+      infoBanner.value = `已提交作品 #${illustId} 至下载队列`
+      ensurePolling()
+    } catch (err) {
+      errorBanner.value = `启动下载失败：${extractErrorMessage(err)}`
+    }
+  }
+
   async function cancelDownloads() {
     try {
       downloadStatus.value = await apiClient.cancelDownloads()
@@ -573,12 +639,18 @@ export function useGalleryState() {
     infoBanner,
     settingsOpen,
     thumbRefreshKey,
+    activeViewerIllustId,
+    activeViewerIllust,
+    activeViewerIndex,
+    canPrevViewer,
+    canNextViewer,
     illustsResult,
     artistGroupsResult,
     tagFacets,
     selectedIds,
     selectedCount,
     hiddenSelectedCount,
+    visibleIllusts,
     visibleIllustIds,
     allVisibleSelected,
     syncStatus,
@@ -591,6 +663,7 @@ export function useGalleryState() {
     setVisibility,
     setXRestrict,
     setIsDownloaded,
+    setAvailability,
     setSortBy,
     setSearch,
     setTagMode,
@@ -598,6 +671,10 @@ export function useGalleryState() {
     setArtistFilter,
     setViewMode,
     setPage,
+    openViewer,
+    closeViewer,
+    openPrevViewer,
+    openNextViewer,
     toggleIncludeTag,
     toggleExcludeTag,
     clearTagFilters,
@@ -608,6 +685,7 @@ export function useGalleryState() {
     startSync,
     cancelSync,
     startDownloadSelected,
+    downloadSingleIllust,
     cancelDownloads,
     reconcileLocal,
     openDownloadFolder,

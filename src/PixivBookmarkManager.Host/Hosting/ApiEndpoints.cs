@@ -23,6 +23,24 @@ public static class ApiEndpoints
             url = serverUrl
         }));
 
+        // Auth (Safe Interactive WebView2 Login & Logout)
+        api.MapGet("/auth/capabilities", (IPixivLoginCoordinator loginCoordinator) =>
+            Results.Ok(new AuthCapabilitiesDto(loginCoordinator.IsInteractiveLoginSupported)));
+
+        api.MapPost("/auth/login", async (
+            [FromBody] InteractiveLoginRequest? request,
+            IPixivLoginCoordinator loginCoordinator,
+            CancellationToken ct) =>
+            Results.Ok(await loginCoordinator.LoginAsync(request?.ProxyUrl, ct)));
+
+        api.MapPost("/auth/logout", async (
+            IPixivLoginCoordinator loginCoordinator,
+            CancellationToken ct) =>
+        {
+            await loginCoordinator.LogoutAsync(ct);
+            return Results.Ok(new { success = true });
+        });
+
         // Settings
         api.MapGet("/settings", async (ISettingsService settings, CancellationToken ct) =>
             Results.Ok(await settings.GetSettingsAsync(ct)));
@@ -163,6 +181,98 @@ public static class ApiEndpoints
 
         api.MapPost("/downloads/reconcile", async (IDownloadService downloadService, CancellationToken ct) =>
             Results.Ok(await downloadService.ReconcileLocalFilesAsync(ct)));
+
+        // Lightbox Full-Resolution Media Detail + Local/Remote Streaming Proxy
+        api.MapGet("/illusts/{illustId:long}/media", async (
+            long illustId,
+            IMediaProxyService mediaProxy,
+            HttpContext httpContext,
+            CancellationToken ct) =>
+        {
+            try
+            {
+                var detail = await mediaProxy.GetIllustMediaDetailAsync(illustId, ct);
+                return detail is null ? Results.NotFound() : Results.Ok(detail);
+            }
+            catch (HttpRequestException ex)
+            {
+                return ex.StatusCode == HttpStatusCode.NotFound
+                    ? Results.NotFound()
+                    : Results.StatusCode(StatusCodes.Status502BadGateway);
+            }
+            catch (TaskCanceledException) when (!httpContext.RequestAborted.IsCancellationRequested)
+            {
+                return Results.StatusCode(StatusCodes.Status504GatewayTimeout);
+            }
+        });
+
+        api.MapGet("/media/local/{illustId:long}/{pageIndex:int}", async (
+            long illustId,
+            int pageIndex,
+            IMediaProxyService mediaProxy,
+            HttpContext httpContext,
+            CancellationToken ct) =>
+        {
+            var result = await mediaProxy.GetLocalMediaAsync(illustId, pageIndex, ct);
+            if (result is null)
+            {
+                return Results.NotFound();
+            }
+
+            var ifNoneMatch = httpContext.Request.Headers.IfNoneMatch.FirstOrDefault();
+            if (!string.IsNullOrEmpty(ifNoneMatch) &&
+                string.Equals(ifNoneMatch.Trim(), result.ETag, StringComparison.Ordinal))
+            {
+                httpContext.Response.Headers.ETag = result.ETag;
+                httpContext.Response.Headers.CacheControl = "private, max-age=3600";
+                return Results.StatusCode(StatusCodes.Status304NotModified);
+            }
+
+            httpContext.Response.Headers.CacheControl = "private, max-age=3600";
+            httpContext.Response.Headers.ETag = result.ETag;
+            // Enable HTTP Range requests (206 Partial Content) for smooth HTML5 video seeking/looping.
+            return Results.File(result.FilePath, result.ContentType, enableRangeProcessing: true);
+        });
+
+        api.MapGet("/media/page/{illustId:long}/{pageIndex:int}", async (
+            long illustId,
+            int pageIndex,
+            IMediaProxyService mediaProxy,
+            HttpContext httpContext,
+            CancellationToken ct) =>
+        {
+            try
+            {
+                var result = await mediaProxy.GetRemotePageImageAsync(illustId, pageIndex, ct);
+                if (result is null)
+                {
+                    return Results.NotFound();
+                }
+
+                var ifNoneMatch = httpContext.Request.Headers.IfNoneMatch.FirstOrDefault();
+                if (!string.IsNullOrEmpty(ifNoneMatch) &&
+                    string.Equals(ifNoneMatch.Trim(), result.ETag, StringComparison.Ordinal))
+                {
+                    httpContext.Response.Headers.ETag = result.ETag;
+                    httpContext.Response.Headers.CacheControl = "public, max-age=86400";
+                    return Results.StatusCode(StatusCodes.Status304NotModified);
+                }
+
+                httpContext.Response.Headers.CacheControl = "public, max-age=86400";
+                httpContext.Response.Headers.ETag = result.ETag;
+                return Results.File(result.FilePath, result.ContentType, enableRangeProcessing: true);
+            }
+            catch (HttpRequestException ex)
+            {
+                return ex.StatusCode == HttpStatusCode.NotFound
+                    ? Results.NotFound()
+                    : Results.StatusCode(StatusCodes.Status502BadGateway);
+            }
+            catch (TaskCanceledException) when (!httpContext.RequestAborted.IsCancellationRequested)
+            {
+                return Results.StatusCode(StatusCodes.Status504GatewayTimeout);
+            }
+        });
 
         // Thumbnail Proxy + Disk Cache
         api.MapGet("/media/thumb/{illustId:long}", async (

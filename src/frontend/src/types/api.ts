@@ -1,5 +1,6 @@
 export type ViewMode = 'flat' | 'grouped'
 export type VisibilityFilter = 'show' | 'hide' | null
+export type AvailabilityFilter = 'available' | 'all' | 'unavailable'
 export type TagMode = 'AND' | 'OR'
 export type SortBy = 'bookmark_desc' | 'bookmark_asc' | 'create_desc' | 'artist_asc'
 
@@ -39,6 +40,7 @@ export interface IllustQueryRequest {
   visibility?: 'show' | 'hide' | null
   xRestrict?: number | null
   isDownloaded?: boolean | null
+  availability?: AvailabilityFilter
   artistId?: number | null
   search?: string | null
   tagMode: TagMode
@@ -152,4 +154,26 @@ export interface ReconcileResultDto {
   matchedIllusts: number
   newlyMarkedDownloaded: number
   markedMissing: number
+}
+
+export interface IllustPageMediaDto {
+  pageIndex: number
+  mediaUrl: string
+  source: 'local' | 'remote' | string
+  mediaKind: 'image' | 'video' | string
+  contentType?: string | null
+}
+
+export interface IllustMediaDetailDto {
+  illustId: number
+  illustType: number
+  pageCount: number
+  isAvailable: boolean
+  isDownloaded: boolean
+  pages: IllustPageMediaDto[]
+  note?: string | null
+}
+
+export interface AuthCapabilitiesDto {
+  interactiveLoginSupported: boolean
 }

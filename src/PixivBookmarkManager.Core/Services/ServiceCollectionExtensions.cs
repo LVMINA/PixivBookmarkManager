@@ -9,7 +9,8 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddPixivBookmarkCore(
         this IServiceCollection services,
         string dbPath,
-        string cacheRoot)
+        string cacheRoot,
+        string? pageCacheDir = null)
     {
         var dbDir = Path.GetDirectoryName(Path.GetFullPath(dbPath));
         if (!string.IsNullOrWhiteSpace(dbDir))
@@ -18,8 +19,12 @@ public static class ServiceCollectionExtensions
         }
 
         Directory.CreateDirectory(cacheRoot);
+        if (!string.IsNullOrWhiteSpace(pageCacheDir))
+        {
+            Directory.CreateDirectory(pageCacheDir);
+        }
 
-        services.AddSingleton(new StoragePaths(dbPath, cacheRoot));
+        services.AddSingleton(new StoragePaths(dbPath, cacheRoot, pageCacheDir));
         services.AddSingleton<ISqliteWriteLock, SqliteWriteLock>();
         services.AddSingleton<IPixivHttpClientPool, PixivHttpClientPool>();
         services.AddSingleton<SqlitePragmaConnectionInterceptor>();
@@ -31,6 +36,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ISettingsService, SettingsService>();
         services.AddScoped<IPixivApiClient, PixivApiClient>();
         services.AddScoped<IQueryService, QueryService>();
+        services.AddScoped<IPixivLoginCoordinator, UnsupportedPixivLoginCoordinator>();
 
         services.AddSingleton<IMediaProxyService, MediaProxyService>();
         services.AddSingleton<ISyncService, SyncService>();

@@ -5,6 +5,7 @@ public class IllustQueryRequest
     public string? Visibility { get; set; }
     public int? XRestrict { get; set; }
     public bool? IsDownloaded { get; set; }
+    public string Availability { get; set; } = "available"; // "available" | "all" | "unavailable"
     public long? ArtistId { get; set; }
     public string? Search { get; set; }
     public string TagMode { get; set; } = "AND";
@@ -133,3 +134,25 @@ public record ReconcileResultDto(
     int MatchedIllusts,
     int NewlyMarkedDownloaded,
     int MarkedMissing);
+
+public record IllustPageMediaDto(
+    int PageIndex,
+    string MediaUrl,
+    string Source,
+    string MediaKind,
+    string? ContentType);
+
+public record IllustMediaDetailDto(
+    long IllustId,
+    int IllustType,
+    int PageCount,
+    bool IsAvailable,
+    bool IsDownloaded,
+    List<IllustPageMediaDto> Pages,
+    string? Note = null);
+
+public record InteractiveLoginRequest(
+    string? ProxyUrl = null);
+
+public record AuthCapabilitiesDto(
+    bool InteractiveLoginSupported);

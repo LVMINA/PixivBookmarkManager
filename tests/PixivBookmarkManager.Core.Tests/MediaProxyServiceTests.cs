@@ -29,6 +29,7 @@ public class MediaProxyServiceTests : IDisposable
 
         var services = new ServiceCollection();
         services.AddDbContext<AppDbContext>(opt => opt.UseSqlite(_connection));
+        services.AddScoped<ISettingsService, SettingsService>();
         services.AddSingleton<IPixivApiClient>(_apiClient);
 
         _provider = services.BuildServiceProvider();
@@ -108,10 +109,136 @@ public class MediaProxyServiceTests : IDisposable
         Assert.True(File.Exists(f3));
     }
 
+    [Fact]
+    public async Task GetIllustMediaDetail_PrefersLocalDownloadedFilesWithZeroRemoteCalls()
+    {
+        var downloadRoot = Path.Combine(_cacheDir, "downloads");
+        var artistDir = Path.Combine(downloadRoot, "1_A");
+        Directory.CreateDirectory(artistDir);
+        var localImg = Path.Combine(artistDir, "901_p0.png");
+        await File.WriteAllBytesAsync(localImg, new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A });
+
+        using (var scope = _provider.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var now = DateTime.UtcNow;
+            db.AppConfigs.First(c => c.Id == 1).DownloadRoot = downloadRoot;
+            db.Illusts.Add(new Illust
+            {
+                IllustId = 901,
+                UserId = 1,
+                Title = "LocalArt",
+                PageCount = 1,
+                IsAvailable = true,
+                IsDownloaded = true,
+                CreateDate = now,
+                SyncedAt = now
+            });
+            db.DownloadedFiles.Add(new DownloadedFile
+            {
+                IllustId = 901,
+                PageIndex = 0,
+                RelativePath = Path.Combine("1_A", "901_p0.png"),
+                FileSize = 8,
+                DownloadedAt = now
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var detail = await _service.GetIllustMediaDetailAsync(901);
+        Assert.NotNull(detail);
+        Assert.Equal(0, _apiClient.PagesCallCount);
+        var page = Assert.Single(detail!.Pages);
+        Assert.Equal("local", page.Source);
+        Assert.Equal("image", page.MediaKind);
+        Assert.Equal("/api/media/local/901/0", page.MediaUrl);
+
+        var localMedia = await _service.GetLocalMediaAsync(901, 0);
+        Assert.NotNull(localMedia);
+        Assert.Equal("image/png", localMedia!.ContentType);
+    }
+
+    [Fact]
+    public async Task GetIllustMediaDetail_HandlesUgoiraLocalVideoAndRemoteFallback()
+    {
+        var downloadRoot = Path.Combine(_cacheDir, "downloads_ugoira");
+        var artistDir = Path.Combine(downloadRoot, "1_A");
+        Directory.CreateDirectory(artistDir);
+        var mp4Path = Path.Combine(artistDir, "902_p0.mp4");
+        // Minimal ISO BMFF ftyp header
+        await File.WriteAllBytesAsync(mp4Path, new byte[] { 0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6F, 0x6D });
+
+        using (var scope = _provider.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var now = DateTime.UtcNow;
+            db.AppConfigs.First(c => c.Id == 1).DownloadRoot = downloadRoot;
+            db.Illusts.AddRange(
+                new Illust { IllustId = 902, UserId = 1, Title = "LocalUgoira", IllustType = 2, PageCount = 1, IsAvailable = true, IsDownloaded = true, CreateDate = now, SyncedAt = now },
+                new Illust { IllustId = 903, UserId = 1, Title = "RemoteUgoira", IllustType = 2, PageCount = 1, IsAvailable = true, IsDownloaded = false, CreateDate = now, SyncedAt = now });
+            db.DownloadedFiles.Add(new DownloadedFile { IllustId = 902, PageIndex = 0, RelativePath = Path.Combine("1_A", "902_p0.mp4"), FileSize = 12, DownloadedAt = now });
+            await db.SaveChangesAsync();
+        }
+
+        var localDetail = await _service.GetIllustMediaDetailAsync(902);
+        Assert.NotNull(localDetail);
+        var uPage = Assert.Single(localDetail!.Pages);
+        Assert.Equal("video", uPage.MediaKind);
+        Assert.Equal("video/mp4", uPage.ContentType);
+
+        var remoteDetail = await _service.GetIllustMediaDetailAsync(903);
+        Assert.NotNull(remoteDetail);
+        Assert.Empty(remoteDetail!.Pages);
+        Assert.False(string.IsNullOrWhiteSpace(remoteDetail.Note));
+    }
+
+    [Fact]
+    public async Task GetRemotePageImageAsync_CachesPageAndDeduplicatesConcurrentRequests()
+    {
+        _apiClient.RemotePages[888001] = new List<string>
+        {
+            "https://i.pximg.net/img-original/img/888001_p0.png",
+            "https://i.pximg.net/img-original/img/888001_p1.png"
+        };
+
+        var detail = await _service.GetIllustMediaDetailAsync(888001);
+        Assert.NotNull(detail);
+        Assert.Equal(2, detail!.Pages.Count);
+        Assert.All(detail.Pages, p => Assert.Equal("remote", p.Source));
+
+        // Second detail call uses cached remote URL list without another GetIllustPagesAsync call
+        await _service.GetIllustMediaDetailAsync(888001);
+        Assert.Equal(1, _apiClient.PagesCallCount);
+
+        var tasks = Enumerable.Range(0, 6).Select(_ => _service.GetRemotePageImageAsync(888001, 1)).ToArray();
+        var results = await Task.WhenAll(tasks);
+        Assert.Equal(1, _apiClient.DownloadCallCount);
+        Assert.All(results, r =>
+        {
+            Assert.NotNull(r);
+            Assert.Equal("image/png", r!.ContentType);
+        });
+    }
+
+    [Fact]
+    public void TryResolveSafeLocalPath_RejectsPathTraversal()
+    {
+        var root = Path.Combine(_cacheDir, "safe_root");
+        Directory.CreateDirectory(root);
+        var outside = Path.Combine(_cacheDir, "outside.png");
+        File.WriteAllBytes(outside, new byte[] { 1, 2, 3 });
+
+        Assert.False(MediaProxyService.TryResolveSafeLocalPath(root, "..\\outside.png", out _));
+        Assert.False(MediaProxyService.TryResolveSafeLocalPath(root, outside, out _));
+    }
+
     private sealed class CountingApiClient : IPixivApiClient
     {
         private int _calls;
+        private int _pagesCalls;
         public int DownloadCallCount => _calls;
+        public int PagesCallCount => _pagesCalls;
+        public Dictionary<long, List<string>> RemotePages { get; } = new();
 
         public Task<ConnectionTestResult> TestConnectionAsync(CancellationToken ct = default) =>
             Task.FromResult(new ConnectionTestResult(true, 1, "u", "ok"));
@@ -122,8 +249,11 @@ public class MediaProxyServiceTests : IDisposable
         public Task<PixivBookmarksPage> GetBookmarksPageAsync(long userId, string rest, int offset, int limit, CancellationToken ct = default) =>
             Task.FromResult(new PixivBookmarksPage(new List<PixivBookmarkWork>(), 0, new Dictionary<string, PixivTagTranslation>()));
 
-        public Task<List<string>> GetIllustPagesAsync(long illustId, CancellationToken ct = default) =>
-            Task.FromResult(new List<string>());
+        public Task<List<string>> GetIllustPagesAsync(long illustId, CancellationToken ct = default)
+        {
+            Interlocked.Increment(ref _pagesCalls);
+            return Task.FromResult(RemotePages.TryGetValue(illustId, out var list) ? list : new List<string>());
+        }
 
         public Task<PixivUgoiraMeta> GetUgoiraMetaAsync(long illustId, CancellationToken ct = default) =>
             Task.FromResult(new PixivUgoiraMeta(string.Empty, new List<PixivUgoiraFrame>()));

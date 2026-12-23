@@ -11,10 +11,19 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  'open-viewer': [illustId: number]
   'toggle-select': [illustId: number]
   'toggle-tag': [tagName: string]
   'filter-artist': [artistId: number, artistName: string]
 }>()
+
+function handleThumbClick(event: MouseEvent) {
+  if (event.ctrlKey || event.metaKey || event.shiftKey) {
+    emit('toggle-select', props.illust.illustId)
+    return
+  }
+  emit('open-viewer', props.illust.illustId)
+}
 
 const imgFailed = ref(false)
 
@@ -38,8 +47,12 @@ const isPrivate = computed(() => props.illust.visibility === 'hide')
 
 <template>
   <article class="illust-card" :class="{ selected }">
-    <div class="illust-thumb-wrap" @click="emit('toggle-select', illust.illustId)">
-      <label class="card-checkbox-wrap" @click.stop>
+    <div
+      class="illust-thumb-wrap"
+      title="点击查看大图赏图（Ctrl/Shift 点击或勾选左上角复选框以多选）"
+      @click="handleThumbClick"
+    >
+      <label class="card-checkbox-wrap" title="勾选/取消勾选" @click.stop>
         <input
           type="checkbox"
           :checked="selected"
@@ -56,6 +69,7 @@ const isPrivate = computed(() => props.illust.visibility === 'hide')
         </span>
         <span v-if="isPrivate" class="badge badge-private">私密</span>
         <span v-if="illust.isDownloaded" class="badge badge-downloaded">已下载</span>
+        <span v-if="!illust.isAvailable" class="badge badge-r18">已失效</span>
       </div>
 
       <img

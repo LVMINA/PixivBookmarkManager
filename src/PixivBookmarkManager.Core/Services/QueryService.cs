@@ -86,8 +86,11 @@ public class QueryService : IQueryService
             .Where(a => targetIds.Contains(a.UserId))
             .ToDictionaryAsync(a => a.UserId, ct);
 
-        var artistTotals = await _db.Illusts.AsNoTracking()
-            .Where(i => targetIds.Contains(i.UserId))
+        var totalsBase = _db.Illusts.AsNoTracking()
+            .Where(i => targetIds.Contains(i.UserId));
+        totalsBase = ApplyAvailabilityFilter(totalsBase, request.Availability);
+
+        var artistTotals = await totalsBase
             .GroupBy(i => i.UserId)
             .Select(g => new
             {
@@ -202,6 +205,8 @@ public class QueryService : IQueryService
         IllustQueryRequest request,
         bool includeTagFilters)
     {
+        query = ApplyAvailabilityFilter(query, request.Availability);
+
         if (!string.IsNullOrWhiteSpace(request.Visibility))
         {
             var vis = request.Visibility.Trim().ToLowerInvariant();
@@ -279,6 +284,17 @@ public class QueryService : IQueryService
         }
 
         return query;
+    }
+
+    private static IQueryable<Illust> ApplyAvailabilityFilter(IQueryable<Illust> query, string? availability)
+    {
+        var mode = (availability ?? "available").Trim().ToLowerInvariant();
+        return mode switch
+        {
+            "all" => query,
+            "unavailable" => query.Where(i => !i.IsAvailable || i.UserId <= 0 || i.Title == "-----"),
+            _ => query.Where(i => i.IsAvailable && i.UserId > 0 && i.Title != "-----")
+        };
     }
 
     private static IQueryable<Illust> ApplySort(IQueryable<Illust> query, string? sortBy)

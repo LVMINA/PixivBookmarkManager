@@ -283,4 +283,57 @@ public class QueryServiceFacetTests : IDisposable
         Assert.Single(page2.Groups);
         Assert.Equal(2, page2.Groups[0].UserId);
     }
+
+    [Fact]
+    public async Task QueryServices_AvailabilityFilterHidesAndShowsDeletedPlaceholders()
+    {
+        var now = DateTime.UtcNow;
+        var unknownArtist = new Artist { UserId = 0, UserName = "-----", UpdatedAt = now };
+        _db.Artists.Add(unknownArtist);
+        var deletedPlaceholder = new Illust
+        {
+            IllustId = 999,
+            UserId = 0,
+            Title = "-----",
+            Visibility = "hide",
+            IsAvailable = false,
+            BookmarkId = 500,
+            CreateDate = now,
+            SyncedAt = now
+        };
+        var deletedButWithArtist = new Illust
+        {
+            IllustId = 998,
+            UserId = 1,
+            Title = "Preserved Title",
+            Visibility = "show",
+            IsAvailable = false,
+            BookmarkId = 499,
+            CreateDate = now,
+            SyncedAt = now
+        };
+        _db.Illusts.AddRange(deletedPlaceholder, deletedButWithArtist);
+        await _db.SaveChangesAsync();
+
+        // Default ("available") hides both unavailable items & UID 0 artist group
+        var defaultFlat = await _queryService.QueryIllustsAsync(new IllustQueryRequest());
+        Assert.Equal(4, defaultFlat.TotalCount);
+        Assert.DoesNotContain(defaultFlat.Items, i => i.IllustId is 998 or 999);
+
+        var defaultGroups = await _queryService.QueryArtistGroupsAsync(new IllustQueryRequest());
+        Assert.Equal(2, defaultGroups.TotalArtists);
+        Assert.DoesNotContain(defaultGroups.Groups, g => g.UserId == 0);
+
+        var defaultFacets = await _queryService.QueryTagFacetsAsync(new IllustQueryRequest());
+        Assert.Equal(4, defaultFacets.MatchedIllustCount);
+
+        // "unavailable" shows only unavailable placeholders
+        var unavailableOnly = await _queryService.QueryIllustsAsync(new IllustQueryRequest { Availability = "unavailable" });
+        Assert.Equal(2, unavailableOnly.TotalCount);
+        Assert.Equal(new long[] { 999, 998 }, unavailableOnly.Items.Select(i => i.IllustId).ToArray());
+
+        // "all" shows everything including placeholders
+        var allItems = await _queryService.QueryIllustsAsync(new IllustQueryRequest { Availability = "all" });
+        Assert.Equal(6, allItems.TotalCount);
+    }
 }

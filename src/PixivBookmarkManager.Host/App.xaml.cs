@@ -25,7 +25,8 @@ public partial class App : Application
             _webHost = new EmbeddedWebHostService();
             var serverUrl = await _webHost.StartAsync(
                 preferredPortOverride: portOverride,
-                portableMode: isPortable);
+                portableMode: isPortable,
+                enableInteractiveLogin: !isHeadless);
 
             if (isHeadless)
             {

@@ -2,6 +2,7 @@
 import { onMounted } from 'vue'
 import ArtistGroupedView from './components/ArtistGroupedView.vue'
 import FlatGalleryView from './components/FlatGalleryView.vue'
+import IllustLightbox from './components/IllustLightbox.vue'
 import SelectionActionBar from './components/SelectionActionBar.vue'
 import SettingsModal from './components/SettingsModal.vue'
 import TagFilterSidebar from './components/TagFilterSidebar.vue'
@@ -33,6 +34,7 @@ onMounted(() => {
       @update:visibility="state.setVisibility"
       @update:x-restrict="state.setXRestrict"
       @update:is-downloaded="state.setIsDownloaded"
+      @update:availability="state.setAvailability"
       @update:sort-by="state.setSortBy"
       @update:search="state.setSearch"
       @clear-artist="state.setArtistFilter(null)"
@@ -81,6 +83,7 @@ onMounted(() => {
           :selected-ids="state.selectedIds.value"
           :active-tags="state.query.includeTags"
           :thumb-refresh-key="state.thumbRefreshKey.value"
+          @open-viewer="state.openViewer"
           @toggle-select="state.toggleSelect"
           @toggle-tag="state.toggleIncludeTag"
           @filter-artist="state.setArtistFilter"
@@ -96,6 +99,7 @@ onMounted(() => {
           :selected-ids="state.selectedIds.value"
           :active-tags="state.query.includeTags"
           :thumb-refresh-key="state.thumbRefreshKey.value"
+          @open-viewer="state.openViewer"
           @toggle-select="state.toggleSelect"
           @toggle-select-artist="state.toggleSelectArtist"
           @toggle-tag="state.toggleIncludeTag"
@@ -114,6 +118,26 @@ onMounted(() => {
       @toggle-select-all="state.toggleSelectAllVisible"
       @clear="state.clearSelection"
       @download="state.startDownloadSelected"
+    />
+
+    <IllustLightbox
+      :illust="state.activeViewerIllust.value"
+      :can-prev="state.canPrevViewer.value"
+      :can-next="state.canNextViewer.value"
+      :selected="
+        state.activeViewerIllust.value
+          ? state.selectedIds.value.has(state.activeViewerIllust.value.illustId)
+          : false
+      "
+      :active-tags="state.query.includeTags"
+      :download-status="state.downloadStatus.value"
+      @close="state.closeViewer"
+      @prev="state.openPrevViewer"
+      @next="state.openNextViewer"
+      @toggle-select="state.toggleSelect"
+      @toggle-tag="state.toggleIncludeTag"
+      @filter-artist="state.setArtistFilter"
+      @download-one="(id, skip) => state.downloadSingleIllust(id, skip)"
     />
 
     <SettingsModal

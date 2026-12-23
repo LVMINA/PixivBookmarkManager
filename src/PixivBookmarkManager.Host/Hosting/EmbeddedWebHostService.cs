@@ -26,13 +26,16 @@ public sealed class EmbeddedWebHostService : IAsyncDisposable
     public async Task<string> StartAsync(
         int? preferredPortOverride = null,
         bool portableMode = false,
+        bool enableInteractiveLogin = false,
         CancellationToken ct = default)
     {
         DataDirectory = ResolveDataDirectory(portableMode);
 
         var thumbCacheDir = Path.Combine(DataDirectory, "cache", "thumbs");
+        var pageCacheDir = Path.Combine(DataDirectory, "cache", "pages");
         Directory.CreateDirectory(DataDirectory);
         Directory.CreateDirectory(thumbCacheDir);
+        Directory.CreateDirectory(pageCacheDir);
 
         var dbPath = Path.Combine(DataDirectory, "pixiv_bookmarks.db");
         var preferredPort = preferredPortOverride ?? ReadConfiguredListenPort(dbPath, DefaultListenPort);
@@ -76,7 +79,12 @@ public sealed class EmbeddedWebHostService : IAsyncDisposable
             });
         });
 
-        builder.Services.AddPixivBookmarkCore(dbPath, thumbCacheDir);
+        builder.Services.AddPixivBookmarkCore(dbPath, thumbCacheDir, pageCacheDir);
+        if (enableInteractiveLogin)
+        {
+            builder.Services.AddSingleton<IPixivLoginCoordinator>(sp =>
+                new WpfPixivLoginCoordinator(sp.GetRequiredService<IServiceScopeFactory>(), DataDirectory));
+        }
 
         _app = builder.Build();
 

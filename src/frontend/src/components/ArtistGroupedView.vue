@@ -12,6 +12,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  'open-viewer': [illustId: number]
   'toggle-select': [illustId: number]
   'toggle-select-artist': [group: ArtistGroupDto]
   'toggle-tag': [tagName: string]
@@ -55,9 +56,9 @@ function isArtistFullySelected(group: ArtistGroupDto): boolean {
 
     <div v-if="!loading && result.groups.length === 0" class="empty-state">
       <h3>暂无画师分组数据</h3>
-      <p>尝试放宽筛选条件，或先前往设置配置 Cookie 并同步收藏。</p>
+      <p>尝试放宽筛选条件，或先前往「登录 / 设置」登录 Pixiv 账号并同步收藏。</p>
       <button type="button" class="btn btn-primary" @click="emit('open-settings')">
-        打开设置
+        登录 / 设置
       </button>
     </div>
 
@@ -96,6 +97,7 @@ function isArtistFullySelected(group: ArtistGroupDto): boolean {
             :selected="selectedIds.has(illust.illustId)"
             :active-tags="activeTags"
             :thumb-refresh-key="thumbRefreshKey"
+            @open-viewer="emit('open-viewer', $event)"
             @toggle-select="emit('toggle-select', $event)"
             @toggle-tag="emit('toggle-tag', $event)"
             @filter-artist="(uid, name) => emit('filter-artist', uid, name)"
