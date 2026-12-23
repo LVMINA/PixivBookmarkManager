@@ -368,6 +368,121 @@ public class MediaProxyService : IMediaProxyService, IDisposable
     internal Task EnforcePageCacheBudgetAsync(long maxBytes = MaxPageCacheBytes, int maxFiles = MaxPageCacheFiles) =>
         EnforceDirectoryBudgetAsync(_paths.EffectivePageCacheDir, _pageEvictionLock, maxBytes, maxFiles);
 
+    public Task<CacheStatsDto> GetCacheStatsAsync(CancellationToken ct = default)
+    {
+        return Task.Run(() => ComputeCacheStats(ct), ct);
+    }
+
+    public async Task<ClearCacheResultDto> ClearAllCacheAsync(CancellationToken ct = default)
+    {
+        await _thumbEvictionLock.WaitAsync(ct);
+        try
+        {
+            await _pageEvictionLock.WaitAsync(ct);
+            try
+            {
+                // Clear in-memory remote page URL cache as well.
+                _remotePageUrlCache.Clear();
+
+                var (thumbDeleted, thumbFreed, thumbFailed) = ClearCacheDirectory(_paths.ThumbCacheDir, ct);
+                var (pageDeleted, pageFreed, pageFailed) = ClearCacheDirectory(_paths.EffectivePageCacheDir, ct);
+
+                var remaining = ComputeCacheStats(ct);
+                return new ClearCacheResultDto(
+                    DeletedFiles: thumbDeleted + pageDeleted,
+                    FreedBytes: thumbFreed + pageFreed,
+                    FailedFiles: thumbFailed + pageFailed,
+                    Remaining: remaining);
+            }
+            finally
+            {
+                _pageEvictionLock.Release();
+            }
+        }
+        finally
+        {
+            _thumbEvictionLock.Release();
+        }
+    }
+
+    private CacheStatsDto ComputeCacheStats(CancellationToken ct)
+    {
+        var (thumbCount, thumbBytes) = MeasureCacheDirectory(_paths.ThumbCacheDir, ct);
+        var (pageCount, pageBytes) = MeasureCacheDirectory(_paths.EffectivePageCacheDir, ct);
+
+        return new CacheStatsDto(
+            DataDirectory: _paths.EffectiveDataDirectory,
+            ThumbCacheDir: _paths.ThumbCacheDir,
+            ThumbFileCount: thumbCount,
+            ThumbTotalBytes: thumbBytes,
+            PageCacheDir: _paths.EffectivePageCacheDir,
+            PageFileCount: pageCount,
+            PageTotalBytes: pageBytes,
+            TotalFileCount: thumbCount + pageCount,
+            TotalBytes: thumbBytes + pageBytes);
+    }
+
+    private static (int FileCount, long TotalBytes) MeasureCacheDirectory(string directory, CancellationToken ct)
+    {
+        if (!Directory.Exists(directory))
+        {
+            return (0, 0);
+        }
+
+        var count = 0;
+        long bytes = 0;
+        foreach (var file in new DirectoryInfo(directory).EnumerateFiles("*", SearchOption.TopDirectoryOnly))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!IsCacheFile(file.Name))
+            {
+                continue;
+            }
+            count++;
+            bytes += file.Length;
+        }
+        return (count, bytes);
+    }
+
+    private static (int Deleted, long FreedBytes, int Failed) ClearCacheDirectory(string directory, CancellationToken ct)
+    {
+        if (!Directory.Exists(directory))
+        {
+            return (0, 0, 0);
+        }
+
+        var deleted = 0;
+        long freed = 0;
+        var failed = 0;
+
+        foreach (var file in new DirectoryInfo(directory).EnumerateFiles("*", SearchOption.TopDirectoryOnly))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!IsCacheFile(file.Name))
+            {
+                continue;
+            }
+
+            var len = file.Length;
+            try
+            {
+                file.Delete();
+                deleted++;
+                freed += len;
+            }
+            catch
+            {
+                failed++;
+            }
+        }
+
+        return (deleted, freed, failed);
+    }
+
+    private static bool IsCacheFile(string fileName) =>
+        fileName.EndsWith(".img", StringComparison.OrdinalIgnoreCase) ||
+        fileName.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase);
+
     private static async Task EnforceDirectoryBudgetAsync(
         string directory,
         SemaphoreSlim evictionLock,

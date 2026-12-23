@@ -361,6 +361,7 @@ public class DownloadService : IDownloadService
             illust = await db.Illusts
                 .AsNoTracking()
                 .Include(i => i.Artist)
+                .Include(i => i.DownloadedFiles)
                 .FirstOrDefaultAsync(i => i.IllustId == illustId, ct);
         }
 
@@ -372,6 +373,21 @@ public class DownloadService : IDownloadService
 
         lock (_stateLock) { _currentIllustId = illustId; }
 
+        // Map already-tracked files that genuinely exist on disk so skipExisting never re-downloads
+        // even if the user later changed FileTemplate or FolderTemplate.
+        var verifiedLocalByPage = new Dictionary<int, (string RelativePath, long FileSize)>();
+        foreach (var group in illust.DownloadedFiles.GroupBy(df => df.PageIndex))
+        {
+            foreach (var df in group)
+            {
+                if (MediaProxyService.TryResolveSafeLocalPath(settings.DownloadRoot, df.RelativePath, out var existingFull))
+                {
+                    verifiedLocalByPage[group.Key] = (df.RelativePath, new FileInfo(existingFull).Length);
+                    break;
+                }
+            }
+        }
+
         var folderName = ArtistFolderResolver.ResolveFolderName(
             settings.DownloadRoot,
             illust.UserId,
@@ -382,14 +398,20 @@ public class DownloadService : IDownloadService
         var targetDir = Path.Combine(settings.DownloadRoot, folderName);
         Directory.CreateDirectory(targetDir);
 
-        using var apiScope = _scopeFactory.CreateScope();
-        apiClient = apiScope.ServiceProvider.GetRequiredService<IPixivApiClient>();
-
         var downloadedRecords = new List<(int PageIndex, string RelativePath, long FileSize)>();
 
         if (illust.IllustType == 2)
         {
             // Ugoira
+            if (skipExisting && verifiedLocalByPage.Count > 0)
+            {
+                var firstLocal = verifiedLocalByPage.OrderBy(kv => kv.Key).First();
+                downloadedRecords.Add((firstLocal.Key, firstLocal.Value.RelativePath, firstLocal.Value.FileSize));
+                await PersistDownloadStateAsync(illust.IllustId, illust.UserId, folderName, downloadedRecords, ct);
+                lock (_stateLock) { _skippedIllusts++; }
+                return;
+            }
+
             var format = string.IsNullOrWhiteSpace(settings.UgoiraFormat) ? "mp4" : settings.UgoiraFormat.Trim().ToLowerInvariant();
             if (format is not ("mp4" or "gif" or "webm"))
             {
@@ -417,6 +439,9 @@ public class DownloadService : IDownloadService
                 return;
             }
 
+            using var apiScope = _scopeFactory.CreateScope();
+            apiClient = apiScope.ServiceProvider.GetRequiredService<IPixivApiClient>();
+
             await DownloadUgoiraAsync(apiClient, illust.IllustId, destPath, settings.FfmpegPath, format, ct);
             var fi = new FileInfo(destPath);
             var relPath = Path.GetRelativePath(settings.DownloadRoot, destPath);
@@ -424,6 +449,23 @@ public class DownloadService : IDownloadService
         }
         else
         {
+            // Fast-path skip: if all expected pages already exist on disk per DB records, avoid even calling Pixiv API.
+            var expectedPages = Math.Max(1, illust.PageCount);
+            if (skipExisting && Enumerable.Range(0, expectedPages).All(verifiedLocalByPage.ContainsKey))
+            {
+                foreach (var pageIdx in Enumerable.Range(0, expectedPages))
+                {
+                    var local = verifiedLocalByPage[pageIdx];
+                    downloadedRecords.Add((pageIdx, local.RelativePath, local.FileSize));
+                }
+                await PersistDownloadStateAsync(illust.IllustId, illust.UserId, folderName, downloadedRecords, ct);
+                lock (_stateLock) { _skippedIllusts++; }
+                return;
+            }
+
+            using var apiScope = _scopeFactory.CreateScope();
+            apiClient = apiScope.ServiceProvider.GetRequiredService<IPixivApiClient>();
+
             // Illust / Manga (single or multi-page)
             var pageUrls = await apiClient.GetIllustPagesAsync(illust.IllustId, ct);
             if (pageUrls.Count == 0)
@@ -435,6 +477,13 @@ public class DownloadService : IDownloadService
             for (var pageIdx = 0; pageIdx < pageUrls.Count; pageIdx++)
             {
                 ct.ThrowIfCancellationRequested();
+
+                if (skipExisting && verifiedLocalByPage.TryGetValue(pageIdx, out var trackedLocal))
+                {
+                    downloadedRecords.Add((pageIdx, trackedLocal.RelativePath, trackedLocal.FileSize));
+                    continue;
+                }
+
                 var pageUrl = pageUrls[pageIdx];
                 var ext = GetExtensionFromUrl(pageUrl, "jpg");
                 var fileName = FileNameSanitizer.FormatFileName(

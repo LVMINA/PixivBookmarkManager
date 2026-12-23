@@ -2,6 +2,8 @@ import type {
   ArtistGroupsResponse,
   AuthCapabilitiesDto,
   BatchDownloadRequest,
+  CacheStatsDto,
+  ClearCacheResultDto,
   ConnectionTestResult,
   DownloadStatusDto,
   HealthResponse,
@@ -186,6 +188,22 @@ export const apiClient = {
 
   openDownloadFolder(): Promise<{ path: string }> {
     return request<{ path: string }>('/api/downloads/open-folder', {
+      method: 'POST',
+    })
+  },
+
+  getCacheStats(): Promise<CacheStatsDto> {
+    return request<CacheStatsDto>('/api/cache/stats')
+  },
+
+  clearAllCache(): Promise<ClearCacheResultDto> {
+    return request<ClearCacheResultDto>('/api/cache/clear', {
+      method: 'POST',
+    })
+  },
+
+  openDataDirectory(): Promise<{ path: string }> {
+    return request<{ path: string }>('/api/cache/open-data-dir', {
       method: 'POST',
     })
   },

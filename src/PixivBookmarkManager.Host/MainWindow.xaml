@@ -131,7 +131,7 @@
                                 Margin="8,0,0,0"
                                 VerticalAlignment="Center">
                             <TextBlock x:Name="VersionBadgeText"
-                                       Text="v1.2"
+                                       Text="v1.3"
                                        Foreground="#A2AEC4"
                                        FontSize="10.5"
                                        FontWeight="SemiBold"

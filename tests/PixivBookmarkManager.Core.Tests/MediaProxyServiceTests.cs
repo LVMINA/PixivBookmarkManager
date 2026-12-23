@@ -232,6 +232,37 @@ public class MediaProxyServiceTests : IDisposable
         Assert.False(MediaProxyService.TryResolveSafeLocalPath(root, outside, out _));
     }
 
+    [Fact]
+    public async Task ClearAllCacheAsync_RemovesOnlyPreviewCachesAndPreservesDownloadedFiles()
+    {
+        var downloadRoot = Path.Combine(_cacheDir, "real_downloads");
+        Directory.CreateDirectory(downloadRoot);
+        var downloadedArt = Path.Combine(downloadRoot, "keep_me.jpg");
+        await File.WriteAllBytesAsync(downloadedArt, new byte[64]);
+
+        var thumbCache = Path.Combine(_cacheDir, "100.img");
+        var pageCache = Path.Combine(_cacheDir, "_pages", "100_p0.img");
+        Directory.CreateDirectory(Path.GetDirectoryName(pageCache)!);
+        await File.WriteAllBytesAsync(thumbCache, new byte[120]);
+        await File.WriteAllBytesAsync(pageCache, new byte[240]);
+
+        var before = await _service.GetCacheStatsAsync();
+        Assert.Equal(1, before.ThumbFileCount);
+        Assert.Equal(1, before.PageFileCount);
+        Assert.Equal(360, before.TotalBytes);
+
+        var cleared = await _service.ClearAllCacheAsync();
+        Assert.Equal(2, cleared.DeletedFiles);
+        Assert.Equal(360, cleared.FreedBytes);
+        Assert.Equal(0, cleared.FailedFiles);
+        Assert.Equal(0, cleared.Remaining.TotalFileCount);
+
+        Assert.False(File.Exists(thumbCache));
+        Assert.False(File.Exists(pageCache));
+        // Real downloaded artwork must NEVER be touched
+        Assert.True(File.Exists(downloadedArt));
+    }
+
     private sealed class CountingApiClient : IPixivApiClient
     {
         private int _calls;

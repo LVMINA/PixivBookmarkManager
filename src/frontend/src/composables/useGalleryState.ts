@@ -29,7 +29,7 @@ export function useGalleryState() {
   const settingsOpen = ref(false)
   const thumbRefreshKey = ref(0)
   const activeViewerIllustId = ref<number | null>(null)
-  const appVersion = ref('1.2')
+  const appVersion = ref('1.3')
 
   const query = reactive<IllustQueryRequest>({
     visibility: null,

@@ -156,3 +156,20 @@ public record InteractiveLoginRequest(
 
 public record AuthCapabilitiesDto(
     bool InteractiveLoginSupported);
+
+public record CacheStatsDto(
+    string DataDirectory,
+    string ThumbCacheDir,
+    int ThumbFileCount,
+    long ThumbTotalBytes,
+    string PageCacheDir,
+    int PageFileCount,
+    long PageTotalBytes,
+    int TotalFileCount,
+    long TotalBytes);
+
+public record ClearCacheResultDto(
+    int DeletedFiles,
+    long FreedBytes,
+    int FailedFiles,
+    CacheStatsDto Remaining);

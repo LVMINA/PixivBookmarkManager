@@ -73,7 +73,7 @@ public class PixivApiClientTests
     [Fact]
     public void AppVersion_ExposesExpectedMetadata()
     {
-        Assert.Equal("1.2", AppVersion.Current);
-        Assert.Equal("v1.2", AppVersion.Display);
+        Assert.Equal("1.3", AppVersion.Current);
+        Assert.Equal("v1.3", AppVersion.Display);
     }
 }

@@ -10,7 +10,8 @@ public static class ServiceCollectionExtensions
         this IServiceCollection services,
         string dbPath,
         string cacheRoot,
-        string? pageCacheDir = null)
+        string? pageCacheDir = null,
+        string? dataDirectory = null)
     {
         var dbDir = Path.GetDirectoryName(Path.GetFullPath(dbPath));
         if (!string.IsNullOrWhiteSpace(dbDir))
@@ -24,7 +25,7 @@ public static class ServiceCollectionExtensions
             Directory.CreateDirectory(pageCacheDir);
         }
 
-        services.AddSingleton(new StoragePaths(dbPath, cacheRoot, pageCacheDir));
+        services.AddSingleton(new StoragePaths(dbPath, cacheRoot, pageCacheDir, dataDirectory));
         services.AddSingleton<ISqliteWriteLock, SqliteWriteLock>();
         services.AddSingleton<IPixivHttpClientPool, PixivHttpClientPool>();
         services.AddSingleton<SqlitePragmaConnectionInterceptor>();

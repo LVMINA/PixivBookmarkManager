@@ -10,4 +10,6 @@ public interface IMediaProxyService
     Task<IllustMediaDetailDto?> GetIllustMediaDetailAsync(long illustId, CancellationToken ct = default);
     Task<MediaProxyResult?> GetLocalMediaAsync(long illustId, int pageIndex, CancellationToken ct = default);
     Task<MediaProxyResult?> GetRemotePageImageAsync(long illustId, int pageIndex, CancellationToken ct = default);
+    Task<CacheStatsDto> GetCacheStatsAsync(CancellationToken ct = default);
+    Task<ClearCacheResultDto> ClearAllCacheAsync(CancellationToken ct = default);
 }

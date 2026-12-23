@@ -148,6 +148,7 @@ onMounted(() => {
       :app-version="state.appVersion.value"
       @close="state.settingsOpen.value = false"
       @saved="handleSettingsSaved"
+      @cache-cleared="state.bumpThumbRefresh()"
     />
   </div>
 </template>

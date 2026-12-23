@@ -25,11 +25,11 @@ public sealed class EmbeddedWebHostService : IAsyncDisposable
 
     public async Task<string> StartAsync(
         int? preferredPortOverride = null,
-        bool portableMode = false,
+        bool useLocalAppData = false,
         bool enableInteractiveLogin = false,
         CancellationToken ct = default)
     {
-        DataDirectory = ResolveDataDirectory(portableMode);
+        DataDirectory = ResolveDataDirectory(useLocalAppData);
 
         var thumbCacheDir = Path.Combine(DataDirectory, "cache", "thumbs");
         var pageCacheDir = Path.Combine(DataDirectory, "cache", "pages");
@@ -79,7 +79,7 @@ public sealed class EmbeddedWebHostService : IAsyncDisposable
             });
         });
 
-        builder.Services.AddPixivBookmarkCore(dbPath, thumbCacheDir, pageCacheDir);
+        builder.Services.AddPixivBookmarkCore(dbPath, thumbCacheDir, pageCacheDir, DataDirectory);
         if (enableInteractiveLogin)
         {
             builder.Services.AddSingleton<IPixivLoginCoordinator>(sp =>
@@ -272,7 +272,7 @@ public sealed class EmbeddedWebHostService : IAsyncDisposable
         return embedded.HasAnyFiles ? embedded : null;
     }
 
-    private static string ResolveDataDirectory(bool portableMode)
+    private static string ResolveDataDirectory(bool useLocalAppData)
     {
         var envDataDir = Environment.GetEnvironmentVariable("PIXIV_DATA_DIR");
         if (!string.IsNullOrWhiteSpace(envDataDir))
@@ -280,11 +280,17 @@ public sealed class EmbeddedWebHostService : IAsyncDisposable
             return Path.GetFullPath(envDataDir.Trim());
         }
 
-        if (portableMode)
+        if (!useLocalAppData)
         {
-            return Path.Combine(AppContext.BaseDirectory, "data");
+            // Default: keep data & caches alongside the executable (<appDir>\data) so users can see and manage them easily.
+            var portableDir = Path.Combine(AppContext.BaseDirectory, "data");
+            if (IsDirectoryWritable(portableDir))
+            {
+                return portableDir;
+            }
         }
 
+        // Fallback when the app directory is read-only (e.g. Program Files) or --appdata was explicitly passed.
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         if (!string.IsNullOrWhiteSpace(localAppData))
         {
@@ -292,6 +298,22 @@ public sealed class EmbeddedWebHostService : IAsyncDisposable
         }
 
         return Path.Combine(AppContext.BaseDirectory, "data");
+    }
+
+    private static bool IsDirectoryWritable(string directory)
+    {
+        try
+        {
+            Directory.CreateDirectory(directory);
+            var probeFile = Path.Combine(directory, $".write_probe_{Guid.NewGuid():N}.tmp");
+            File.WriteAllBytes(probeFile, Array.Empty<byte>());
+            File.Delete(probeFile);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static int ReadConfiguredListenPort(string dbPath, int fallbackPort)

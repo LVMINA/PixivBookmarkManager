@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { apiClient } from '../api/client'
-import type { ConnectionTestResult, SettingsDto } from '../types/api'
+import type { CacheStatsDto, ConnectionTestResult, SettingsDto } from '../types/api'
 
 const props = defineProps<{
   open: boolean
@@ -11,6 +11,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: []
   saved: []
+  'cache-cleared': []
 }>()
 
 const form = reactive<SettingsDto>({
@@ -38,6 +39,20 @@ const interactiveLoginSupported = ref(false)
 const loadError = ref<string | null>(null)
 const testResult = ref<ConnectionTestResult | null>(null)
 
+const cacheStats = ref<CacheStatsDto | null>(null)
+const cacheLoading = ref(false)
+const clearingCache = ref(false)
+const clearCacheConfirmOpen = ref(false)
+const cacheNotice = ref<string | null>(null)
+
+function formatBytes(bytes: number): string {
+  if (!bytes || bytes <= 0) return '0 B'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
+}
+
 function applySettings(data: SettingsDto) {
   form.phpSessId = ''
   form.proxyUrl = data.proxyUrl
@@ -54,17 +69,32 @@ function applySettings(data: SettingsDto) {
   form.clearCookie = false
 }
 
+async function refreshCacheStats() {
+  cacheLoading.value = true
+  try {
+    cacheStats.value = await apiClient.getCacheStats()
+  } catch {
+    // non-fatal
+  } finally {
+    cacheLoading.value = false
+  }
+}
+
 async function fetchSettings() {
   loading.value = true
   loadError.value = null
   testResult.value = null
+  cacheNotice.value = null
+  clearCacheConfirmOpen.value = false
   try {
-    const [data, caps] = await Promise.all([
+    const [data, caps, stats] = await Promise.all([
       apiClient.getSettings(),
       apiClient.getAuthCapabilities().catch(() => ({ interactiveLoginSupported: false })),
+      apiClient.getCacheStats().catch(() => null),
     ])
     applySettings(data)
     interactiveLoginSupported.value = caps.interactiveLoginSupported
+    cacheStats.value = stats
   } catch (err) {
     loadError.value = err instanceof Error ? err.message : '加载设置失败'
   } finally {
@@ -114,6 +144,33 @@ async function handleLogout() {
   }
 }
 
+async function handleOpenDataDir() {
+  try {
+    const res = await apiClient.openDataDirectory()
+    cacheNotice.value = `已打开数据目录：${res.path}`
+  } catch (err) {
+    loadError.value = err instanceof Error ? err.message : '打开数据目录失败'
+  }
+}
+
+async function handleConfirmClearCache() {
+  clearingCache.value = true
+  loadError.value = null
+  cacheNotice.value = null
+  try {
+    const res = await apiClient.clearAllCache()
+    cacheStats.value = res.remaining
+    clearCacheConfirmOpen.value = false
+    const failNote = res.failedFiles > 0 ? `（${res.failedFiles} 个正在读取的文件已跳过）` : ''
+    cacheNotice.value = `已清除 ${res.deletedFiles} 个缓存文件，释放 ${formatBytes(res.freedBytes)}${failNote}；已下载原图与数据库已下载记录均未受影响。`
+    emit('cache-cleared')
+  } catch (err) {
+    loadError.value = err instanceof Error ? err.message : '清除缓存失败'
+  } finally {
+    clearingCache.value = false
+  }
+}
+
 function handleCookieInput() {
   if (form.phpSessId.trim().length > 0) {
     form.clearCookie = false
@@ -151,7 +208,14 @@ async function handleSave() {
 }
 
 function handleKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && props.open && !loggingIn.value) {
+  if (event.key !== 'Escape' || !props.open) return
+  if (clearCacheConfirmOpen.value) {
+    if (!clearingCache.value) {
+      clearCacheConfirmOpen.value = false
+    }
+    return
+  }
+  if (!loggingIn.value) {
     emit('close')
   }
 }
@@ -164,6 +228,7 @@ watch(
       void fetchSettings()
     } else {
       window.removeEventListener('keydown', handleKeydown)
+      clearCacheConfirmOpen.value = false
     }
   },
 )
@@ -234,6 +299,62 @@ onBeforeUnmount(() => {
           <p v-if="!interactiveLoginSupported && !loading" class="form-hint" style="margin: 0; color: var(--warning)">
             当前处于无头模式或未启用桌面窗口，请直接启动桌面客户端以使用官方登录窗口，或在下方「高级选项」中手动导入 PHPSESSID。
           </p>
+        </section>
+
+        <!-- Data Directory & Cache Management Card -->
+        <section class="auth-card" aria-label="数据目录与缓存管理">
+          <div class="auth-card-title-row">
+            <strong>数据与缓存管理</strong>
+            <span v-if="cacheStats" class="version-badge">
+              共 {{ cacheStats.totalFileCount }} 个缓存 · {{ formatBytes(cacheStats.totalBytes) }}
+            </span>
+          </div>
+
+          <div v-if="cacheStats" class="cache-stats-box">
+            <div class="cache-path-row">
+              <span class="form-hint">当前数据目录：</span>
+              <code class="cache-path-code" :title="cacheStats.dataDirectory">{{ cacheStats.dataDirectory }}</code>
+            </div>
+            <div class="cache-breakdown">
+              <span>缩略图缓存：{{ cacheStats.thumbFileCount }} 个（{{ formatBytes(cacheStats.thumbTotalBytes) }}）</span>
+              <span>大图预览缓存：{{ cacheStats.pageFileCount }} 个（{{ formatBytes(cacheStats.pageTotalBytes) }}）</span>
+            </div>
+          </div>
+
+          <div class="auth-card-actions">
+            <button
+              type="button"
+              class="btn btn-sm"
+              :disabled="loading"
+              @click="handleOpenDataDir"
+            >
+              打开数据目录
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              :disabled="cacheLoading || loading"
+              @click="refreshCacheStats"
+            >
+              {{ cacheLoading ? '统计中...' : '刷新缓存占用' }}
+            </button>
+            <button
+              type="button"
+              class="btn btn-danger btn-sm"
+              :disabled="clearingCache || loading || !cacheStats || cacheStats.totalFileCount === 0"
+              @click="clearCacheConfirmOpen = true"
+            >
+              清除所有缓存
+            </button>
+          </div>
+
+          <span class="form-hint">
+            清除缓存仅删除缩略图与在线大图预览缓存，不会删除您已下载的原图文件，也不会清除「已下载」状态，避免重复下载。
+          </span>
+
+          <div v-if="cacheNotice" class="test-result ok">
+            {{ cacheNotice }}
+          </div>
         </section>
 
         <div class="form-grid">
@@ -395,6 +516,47 @@ onBeforeUnmount(() => {
           </button>
           <button type="button" class="btn btn-primary" :disabled="saving || loggingIn || loading" @click="handleSave">
             {{ saving ? '保存中...' : '保存设置' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Secondary Confirmation Dialog for Clearing All Caches -->
+    <div
+      v-if="clearCacheConfirmOpen"
+      class="confirm-backdrop"
+      role="alertdialog"
+      aria-modal="true"
+      aria-label="确认清除所有缓存"
+      @click.self="!clearingCache && (clearCacheConfirmOpen = false)"
+    >
+      <div class="confirm-panel">
+        <h3>确认清除所有缓存？</h3>
+        <p class="confirm-desc">
+          将删除本地缩略图缓存（{{ cacheStats?.thumbFileCount ?? 0 }} 个文件）与大图在线预览缓存（{{ cacheStats?.pageFileCount ?? 0 }} 个文件），共释放约
+          <strong>{{ formatBytes(cacheStats?.totalBytes ?? 0) }}</strong> 磁盘空间。
+        </p>
+        <ul class="confirm-safe-list">
+          <li><strong>不会删除</strong>您已下载到下载目录的原图和动图文件；</li>
+          <li><strong>不会清除</strong>收藏库、标签、设置、登录状态和「已下载」标记，不会触发已有文件重复下载；</li>
+          <li>后续浏览列表或未下载大图时会按需重新生成预览缓存。</li>
+        </ul>
+        <div class="confirm-actions">
+          <button
+            type="button"
+            class="btn btn-ghost"
+            :disabled="clearingCache"
+            @click="clearCacheConfirmOpen = false"
+          >
+            取消
+          </button>
+          <button
+            type="button"
+            class="btn btn-danger"
+            :disabled="clearingCache"
+            @click="handleConfirmClearCache"
+          >
+            {{ clearingCache ? '正在清除...' : '确认清除所有缓存' }}
           </button>
         </div>
       </div>

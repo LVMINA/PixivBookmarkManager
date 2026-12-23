@@ -184,6 +184,31 @@ public static class ApiEndpoints
         api.MapPost("/downloads/reconcile", async (IDownloadService downloadService, CancellationToken ct) =>
             Results.Ok(await downloadService.ReconcileLocalFilesAsync(ct)));
 
+        // Cache Management & Data Directory
+        api.MapGet("/cache/stats", async (IMediaProxyService mediaProxy, CancellationToken ct) =>
+            Results.Ok(await mediaProxy.GetCacheStatsAsync(ct)));
+
+        api.MapPost("/cache/clear", async (IMediaProxyService mediaProxy, CancellationToken ct) =>
+            Results.Ok(await mediaProxy.ClearAllCacheAsync(ct)));
+
+        api.MapPost("/cache/open-data-dir", (StoragePaths storagePaths) =>
+        {
+            var dataDir = storagePaths.EffectiveDataDirectory;
+            Directory.CreateDirectory(dataDir);
+
+            if (!ProcessJobObject.TryLaunchDetachedExplorerTarget(dataDir))
+            {
+                var psi = new ProcessStartInfo("explorer.exe")
+                {
+                    UseShellExecute = false
+                };
+                psi.ArgumentList.Add(dataDir);
+                Process.Start(psi);
+            }
+
+            return Results.Ok(new { path = dataDir });
+        });
+
         // Lightbox Full-Resolution Media Detail + Local/Remote Streaming Proxy
         api.MapGet("/illusts/{illustId:long}/media", async (
             long illustId,

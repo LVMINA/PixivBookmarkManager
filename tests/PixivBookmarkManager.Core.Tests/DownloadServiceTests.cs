@@ -293,10 +293,59 @@ public class DownloadServiceTests : IDisposable
         Assert.Contains("下载任务已取消。", status.RecentErrors);
     }
 
+    [Fact]
+    public async Task BatchDownload_SkipExistingUsesTrackedLocalFilesWithoutCallingPixivApiEvenIfTemplateChanged()
+    {
+        var artistDir = Path.Combine(_downloadRoot, "55_OldArtist");
+        Directory.CreateDirectory(artistDir);
+        var existingPath = Path.Combine(artistDir, "old_name_700001_p0.jpg");
+        await File.WriteAllBytesAsync(existingPath, new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 });
+
+        using (var scope = _provider.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var now = DateTime.UtcNow;
+            // Change file template so new formatted name would NOT match existing filename
+            db.AppConfigs.First(c => c.Id == 1).FileTemplate = "{UserId}_{IllustId}_p{PageIndex}_{Title}";
+            db.Artists.Add(new Artist { UserId = 55, UserName = "OldArtist", FolderName = "55_OldArtist", UpdatedAt = now });
+            db.Illusts.Add(new Illust
+            {
+                IllustId = 700001,
+                UserId = 55,
+                Title = "RenamedTitle",
+                PageCount = 1,
+                IsAvailable = true,
+                IsDownloaded = true,
+                CreateDate = now,
+                SyncedAt = now
+            });
+            db.DownloadedFiles.Add(new DownloadedFile
+            {
+                IllustId = 700001,
+                PageIndex = 0,
+                RelativePath = Path.Combine("55_OldArtist", "old_name_700001_p0.jpg"),
+                FileSize = 4,
+                DownloadedAt = now
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await _downloadService.StartBatchDownloadAsync(new BatchDownloadRequest(new List<long> { 700001 }, SkipExisting: true));
+        await WaitForDownloadCompletionAsync();
+
+        var status = _downloadService.GetStatus();
+        Assert.Equal(1, status.SkippedIllusts);
+        Assert.Equal(0, status.CompletedIllusts);
+        Assert.Equal(0, _fakeApi.GetPagesCallCount);
+        Assert.Equal(0, _fakeApi.DownloadCallCount);
+    }
+
     private sealed class FakeDownloadApiClient : IPixivApiClient
     {
         public Dictionary<long, List<string>> Pages { get; } = new();
         public int DownloadDelayMs { get; set; }
+        public int GetPagesCallCount { get; private set; }
+        public int DownloadCallCount { get; private set; }
 
         public Task<ConnectionTestResult> TestConnectionAsync(CancellationToken ct = default) =>
             Task.FromResult(new ConnectionTestResult(true, 1, "u", "ok"));
@@ -307,8 +356,11 @@ public class DownloadServiceTests : IDisposable
         public Task<PixivBookmarksPage> GetBookmarksPageAsync(long userId, string rest, int offset, int limit, CancellationToken ct = default) =>
             Task.FromResult(new PixivBookmarksPage(new List<PixivBookmarkWork>(), 0, new Dictionary<string, PixivTagTranslation>()));
 
-        public Task<List<string>> GetIllustPagesAsync(long illustId, CancellationToken ct = default) =>
-            Task.FromResult(Pages.TryGetValue(illustId, out var list) ? list : new List<string>());
+        public Task<List<string>> GetIllustPagesAsync(long illustId, CancellationToken ct = default)
+        {
+            GetPagesCallCount++;
+            return Task.FromResult(Pages.TryGetValue(illustId, out var list) ? list : new List<string>());
+        }
 
         public Task<PixivUgoiraMeta> GetUgoiraMetaAsync(long illustId, CancellationToken ct = default) =>
             Task.FromResult(new PixivUgoiraMeta(string.Empty, new List<PixivUgoiraFrame>()));
@@ -318,6 +370,7 @@ public class DownloadServiceTests : IDisposable
 
         public async Task<long> DownloadToFileAsync(string url, string destinationPath, CancellationToken ct = default)
         {
+            DownloadCallCount++;
             if (DownloadDelayMs > 0)
             {
                 await Task.Delay(DownloadDelayMs, ct);

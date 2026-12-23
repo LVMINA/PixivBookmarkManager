@@ -444,7 +444,7 @@ onBeforeUnmount(() => {
             type="button"
             class="btn btn-primary"
             :disabled="downloadStatus.isRunning"
-            @click="emit('download-one', illust.illustId, false)"
+            @click="emit('download-one', illust.illustId, true)"
           >
             {{ downloadStatus.isRunning ? '正在下载并转码...' : '一键下载并播放动图' }}
           </button>
@@ -603,9 +603,9 @@ onBeforeUnmount(() => {
             type="button"
             class="btn"
             :disabled="downloadStatus.isRunning || !illust.isAvailable"
-            @click="emit('download-one', illust.illustId, false)"
+            @click="emit('download-one', illust.illustId, !illust.isDownloaded)"
           >
-            {{ downloadStatus.isRunning ? '下载队列运行中...' : (illust.isDownloaded ? '重新下载原图' : '下载原图到本地') }}
+            {{ downloadStatus.isRunning ? '下载队列运行中...' : (illust.isDownloaded ? '重新下载覆盖原图' : '下载原图到本地') }}
           </button>
 
           <a

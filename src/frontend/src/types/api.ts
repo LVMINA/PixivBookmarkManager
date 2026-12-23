@@ -178,3 +178,22 @@ export interface IllustMediaDetailDto {
 export interface AuthCapabilitiesDto {
   interactiveLoginSupported: boolean
 }
+
+export interface CacheStatsDto {
+  dataDirectory: string
+  thumbCacheDir: string
+  thumbFileCount: number
+  thumbTotalBytes: number
+  pageCacheDir: string
+  pageFileCount: number
+  pageTotalBytes: number
+  totalFileCount: number
+  totalBytes: number
+}
+
+export interface ClearCacheResultDto {
+  deletedFiles: number
+  freedBytes: number
+  failedFiles: number
+  remaining: CacheStatsDto
+}

@@ -19,13 +19,13 @@ public partial class App : Application
         {
             var isDevMode = e.Args.Any(a => a.Equals("--dev", StringComparison.OrdinalIgnoreCase));
             var isHeadless = e.Args.Any(a => a.Equals("--headless", StringComparison.OrdinalIgnoreCase));
-            var isPortable = e.Args.Any(a => a.Equals("--portable", StringComparison.OrdinalIgnoreCase));
+            var useLocalAppData = e.Args.Any(a => a.Equals("--appdata", StringComparison.OrdinalIgnoreCase));
             var portOverride = ParsePortOverride(e.Args);
 
             _webHost = new EmbeddedWebHostService();
             var serverUrl = await _webHost.StartAsync(
                 preferredPortOverride: portOverride,
-                portableMode: isPortable,
+                useLocalAppData: useLocalAppData,
                 enableInteractiveLogin: !isHeadless);
 
             if (isHeadless)

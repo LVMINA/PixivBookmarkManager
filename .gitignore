@@ -17,6 +17,7 @@ src/frontend/dist/
 /data/
 /cache/
 /downloads/
+/releases/
 *.log
 
 # OS
