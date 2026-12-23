@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { getThumbUrl } from '../api/client'
 import type { IllustDto } from '../types/api'
+
+const LONG_PRESS_MS = 420
+const LONG_PRESS_MOVE_TOLERANCE_PX = 8
 
 const props = defineProps<{
   illust: IllustDto
   selected: boolean
+  selectionMode: boolean
   activeTags: string[]
   thumbRefreshKey: number
 }>()
@@ -17,15 +21,54 @@ const emit = defineEmits<{
   'filter-artist': [artistId: number, artistName: string]
 }>()
 
+const imgFailed = ref(false)
+let longPressTimer: number | null = null
+let longPressTriggered = false
+let pressStartX = 0
+let pressStartY = 0
+
+function cancelLongPress() {
+  if (longPressTimer !== null) {
+    window.clearTimeout(longPressTimer)
+    longPressTimer = null
+  }
+}
+
+function handleThumbPointerDown(event: PointerEvent) {
+  if (event.button !== 0) return
+  cancelLongPress()
+  longPressTriggered = false
+  pressStartX = event.clientX
+  pressStartY = event.clientY
+
+  longPressTimer = window.setTimeout(() => {
+    longPressTimer = null
+    longPressTriggered = true
+    emit('toggle-select', props.illust.illustId)
+  }, LONG_PRESS_MS)
+}
+
+function handleThumbPointerMove(event: PointerEvent) {
+  if (longPressTimer === null) return
+  if (Math.hypot(event.clientX - pressStartX, event.clientY - pressStartY) > LONG_PRESS_MOVE_TOLERANCE_PX) {
+    cancelLongPress()
+  }
+}
+
 function handleThumbClick(event: MouseEvent) {
-  if (event.ctrlKey || event.metaKey || event.shiftKey) {
+  if (longPressTriggered) {
+    longPressTriggered = false
+    event.preventDefault()
+    return
+  }
+
+  if (props.selectionMode || event.ctrlKey || event.metaKey || event.shiftKey) {
     emit('toggle-select', props.illust.illustId)
     return
   }
+
   emit('open-viewer', props.illust.illustId)
 }
-
-const imgFailed = ref(false)
 
 watch(
   () => [props.illust.illustId, props.thumbRefreshKey],
@@ -33,6 +76,10 @@ watch(
     imgFailed.value = false
   },
 )
+
+onBeforeUnmount(() => {
+  cancelLongPress()
+})
 
 const artworkUrl = computed(() => `https://www.pixiv.net/artworks/${props.illust.illustId}`)
 const thumbSrc = computed(() => {
@@ -43,16 +90,26 @@ const topTags = computed(() => props.illust.tags.slice(0, 3))
 const isUgoira = computed(() => props.illust.illustType === 2)
 const isR18 = computed(() => props.illust.xRestrict >= 1)
 const isPrivate = computed(() => props.illust.visibility === 'hide')
+const thumbTitle = computed(() =>
+  props.selectionMode
+    ? '选择模式：单击勾选或取消勾选（按 Esc 退出）'
+    : '单击查看大图（点击选框、长按或 Ctrl+单击进入选择模式）',
+)
 </script>
 
 <template>
-  <article class="illust-card" :class="{ selected }">
+  <article class="illust-card" :class="{ selected, 'selection-mode': selectionMode }">
     <div
       class="illust-thumb-wrap"
-      title="点击查看大图赏图（Ctrl/Shift 点击或勾选左上角复选框以多选）"
+      :title="thumbTitle"
+      @pointerdown="handleThumbPointerDown"
+      @pointermove="handleThumbPointerMove"
+      @pointerup="cancelLongPress"
+      @pointercancel="cancelLongPress"
+      @pointerleave="cancelLongPress"
       @click="handleThumbClick"
     >
-      <label class="card-checkbox-wrap" title="勾选/取消勾选" @click.stop>
+      <label class="card-checkbox-wrap" title="勾选/取消勾选" @click.stop @pointerdown.stop>
         <input
           type="checkbox"
           :checked="selected"
@@ -72,6 +129,17 @@ const isPrivate = computed(() => props.illust.visibility === 'hide')
         <span v-if="!illust.isAvailable" class="badge badge-r18">已失效</span>
       </div>
 
+      <button
+        v-if="selectionMode"
+        type="button"
+        class="card-quick-view-btn"
+        title="查看大图"
+        @pointerdown.stop
+        @click.stop="emit('open-viewer', illust.illustId)"
+      >
+        看大图
+      </button>
+
       <img
         v-if="!imgFailed"
         class="illust-thumb"
@@ -79,6 +147,7 @@ const isPrivate = computed(() => props.illust.visibility === 'hide')
         :alt="illust.title"
         loading="lazy"
         decoding="async"
+        draggable="false"
         @error="imgFailed = true"
       />
       <div v-else class="illust-thumb-placeholder">

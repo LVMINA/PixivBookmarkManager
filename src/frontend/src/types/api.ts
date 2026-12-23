@@ -8,6 +8,7 @@ export interface HealthResponse {
   status: string
   app: string
   url: string
+  version?: string
 }
 
 export interface IllustTagDto {

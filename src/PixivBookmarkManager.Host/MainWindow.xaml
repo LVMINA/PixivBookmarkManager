@@ -123,6 +123,20 @@
                                    FontWeight="SemiBold"
                                    FontSize="12"
                                    VerticalAlignment="Center" />
+                        <Border Background="#1E222D"
+                                BorderBrush="#374056"
+                                BorderThickness="1"
+                                CornerRadius="9"
+                                Padding="6,1"
+                                Margin="8,0,0,0"
+                                VerticalAlignment="Center">
+                            <TextBlock x:Name="VersionBadgeText"
+                                       Text="v1.2"
+                                       Foreground="#A2AEC4"
+                                       FontSize="10.5"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                        </Border>
                         <Button x:Name="ServerUrlPill"
                                 Style="{StaticResource TitleUtilityButtonStyle}"
                                 Margin="10,0,0,0"

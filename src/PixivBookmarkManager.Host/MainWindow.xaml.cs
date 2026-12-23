@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using Microsoft.Web.WebView2.Core;
+using PixivBookmarkManager.Core;
 using PixivBookmarkManager.Core.Services;
 using PixivBookmarkManager.Host.Hosting;
 
@@ -26,6 +27,8 @@ public partial class MainWindow : Window
         _serverUrl = serverUrl;
         _dataDirectory = dataDirectory;
 
+        Title = $"Pixiv Bookmark Manager {AppVersion.Display}";
+        VersionBadgeText.Text = AppVersion.Display;
         ServerUrlText.Text = _serverUrl.Replace("http://", string.Empty, StringComparison.OrdinalIgnoreCase);
         Loaded += OnWindowLoaded;
         StateChanged += OnWindowStateChanged;

@@ -1,3 +1,4 @@
+using PixivBookmarkManager.Core;
 using PixivBookmarkManager.Core.Services;
 using Xunit;
 
@@ -67,5 +68,12 @@ public class PixivApiClientTests
         bool isMasked, long userId, string title, string thumbUrl, bool expected)
     {
         Assert.Equal(expected, PixivApiClient.IsPlaceholderWork(isMasked, userId, title, thumbUrl));
+    }
+
+    [Fact]
+    public void AppVersion_ExposesExpectedMetadata()
+    {
+        Assert.Equal("1.2", AppVersion.Current);
+        Assert.Equal("v1.2", AppVersion.Display);
     }
 }

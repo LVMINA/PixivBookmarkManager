@@ -29,6 +29,7 @@ export function useGalleryState() {
   const settingsOpen = ref(false)
   const thumbRefreshKey = ref(0)
   const activeViewerIllustId = ref<number | null>(null)
+  const appVersion = ref('1.2')
 
   const query = reactive<IllustQueryRequest>({
     visibility: null,
@@ -103,6 +104,7 @@ export function useGalleryState() {
   let facetRequestSeq = 0
 
   const selectedCount = computed(() => selectedIds.value.size)
+  const isSelectionMode = computed(() => selectedIds.value.size > 0)
 
   const visibleIllusts = computed<IllustDto[]>(() => {
     if (viewMode.value === 'flat') {
@@ -245,12 +247,16 @@ export function useGalleryState() {
 
   async function refreshStatuses() {
     try {
-      const [sync, dl] = await Promise.all([
+      const [sync, dl, health] = await Promise.all([
         apiClient.getSyncStatus(),
         apiClient.getDownloadStatus(),
+        apiClient.getHealth().catch(() => null),
       ])
       syncStatus.value = sync
       downloadStatus.value = dl
+      if (health?.version) {
+        appVersion.value = health.version
+      }
       if (sync.isRunning || dl.isRunning) {
         ensurePolling()
       }
@@ -622,8 +628,20 @@ export function useGalleryState() {
     }
   }
 
+  function handleGlobalKeydown(event: KeyboardEvent) {
+    if (event.key !== 'Escape') return
+    if (activeViewerIllustId.value !== null || settingsOpen.value) return
+    if (selectedIds.value.size === 0) return
+
+    event.preventDefault()
+    clearSelection()
+  }
+
+  window.addEventListener('keydown', handleGlobalKeydown)
+
   onBeforeUnmount(() => {
     unmounted = true
+    window.removeEventListener('keydown', handleGlobalKeydown)
     stopPolling()
     if (searchDebounceTimer !== null) window.clearTimeout(searchDebounceTimer)
     if (tagSearchDebounceTimer !== null) window.clearTimeout(tagSearchDebounceTimer)
@@ -639,6 +657,7 @@ export function useGalleryState() {
     infoBanner,
     settingsOpen,
     thumbRefreshKey,
+    appVersion,
     activeViewerIllustId,
     activeViewerIllust,
     activeViewerIndex,
@@ -649,6 +668,7 @@ export function useGalleryState() {
     tagFacets,
     selectedIds,
     selectedCount,
+    isSelectionMode,
     hiddenSelectedCount,
     visibleIllusts,
     visibleIllustIds,

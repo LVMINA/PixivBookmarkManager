@@ -7,6 +7,7 @@ const props = defineProps<{
   result: PagedResult<IllustDto>
   loading: boolean
   selectedIds: Set<number>
+  selectionMode: boolean
   activeTags: string[]
   thumbRefreshKey: number
 }>()
@@ -54,6 +55,7 @@ const totalPages = computed(() =>
         :key="illust.illustId"
         :illust="illust"
         :selected="selectedIds.has(illust.illustId)"
+        :selection-mode="selectionMode"
         :active-tags="activeTags"
         :thumb-refresh-key="thumbRefreshKey"
         @open-viewer="emit('open-viewer', $event)"

@@ -14,6 +14,7 @@ const props = defineProps<{
   viewMode: ViewMode
   query: Readonly<IllustQueryRequest>
   selectedArtistName: string | null
+  appVersion: string
   syncStatus: SyncStatusDto
   downloadStatus: DownloadStatusDto
 }>()
@@ -136,6 +137,7 @@ const isBusy = computed(() => props.syncStatus.isRunning || props.downloadStatus
         <div class="brand">
           <span class="brand-dot" aria-hidden="true" />
           <span>Pixiv 收藏管理器</span>
+          <span class="version-badge">v{{ appVersion }}</span>
         </div>
 
         <div class="segmented" role="tablist" aria-label="视图切换">

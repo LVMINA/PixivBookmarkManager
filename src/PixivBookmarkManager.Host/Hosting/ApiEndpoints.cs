@@ -5,6 +5,7 @@ using System.Net.Http;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using PixivBookmarkManager.Core;
 using PixivBookmarkManager.Core.Models;
 using PixivBookmarkManager.Core.Services;
 
@@ -20,6 +21,7 @@ public static class ApiEndpoints
         {
             status = "ok",
             app = "PixivBookmarkManager",
+            version = AppVersion.Current,
             url = serverUrl
         }));
 

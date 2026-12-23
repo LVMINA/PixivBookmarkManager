@@ -7,6 +7,7 @@ const props = defineProps<{
   result: ArtistGroupsResponse
   loading: boolean
   selectedIds: Set<number>
+  selectionMode: boolean
   activeTags: string[]
   thumbRefreshKey: number
 }>()
@@ -95,6 +96,7 @@ function isArtistFullySelected(group: ArtistGroupDto): boolean {
             :key="illust.illustId"
             :illust="illust"
             :selected="selectedIds.has(illust.illustId)"
+            :selection-mode="selectionMode"
             :active-tags="activeTags"
             :thumb-refresh-key="thumbRefreshKey"
             @open-viewer="emit('open-viewer', $event)"

@@ -28,6 +28,7 @@ onMounted(() => {
       :view-mode="state.viewMode.value"
       :query="state.query"
       :selected-artist-name="state.selectedArtistName.value"
+      :app-version="state.appVersion.value"
       :sync-status="state.syncStatus.value"
       :download-status="state.downloadStatus.value"
       @update:view-mode="state.setViewMode"
@@ -81,6 +82,7 @@ onMounted(() => {
           :result="state.illustsResult.value"
           :loading="state.loading.value"
           :selected-ids="state.selectedIds.value"
+          :selection-mode="state.isSelectionMode.value"
           :active-tags="state.query.includeTags"
           :thumb-refresh-key="state.thumbRefreshKey.value"
           @open-viewer="state.openViewer"
@@ -97,6 +99,7 @@ onMounted(() => {
           :result="state.artistGroupsResult.value"
           :loading="state.loading.value"
           :selected-ids="state.selectedIds.value"
+          :selection-mode="state.isSelectionMode.value"
           :active-tags="state.query.includeTags"
           :thumb-refresh-key="state.thumbRefreshKey.value"
           @open-viewer="state.openViewer"
@@ -142,6 +145,7 @@ onMounted(() => {
 
     <SettingsModal
       :open="state.settingsOpen.value"
+      :app-version="state.appVersion.value"
       @close="state.settingsOpen.value = false"
       @saved="handleSettingsSaved"
     />

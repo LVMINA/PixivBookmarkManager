@@ -5,6 +5,7 @@ import type { ConnectionTestResult, SettingsDto } from '../types/api'
 
 const props = defineProps<{
   open: boolean
+  appVersion: string
 }>()
 
 const emit = defineEmits<{
@@ -176,7 +177,10 @@ onBeforeUnmount(() => {
   <div v-if="open" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="登录与系统设置" @click.self="emit('close')">
     <div class="modal-panel">
       <div class="modal-header">
-        <h2>登录与系统设置</h2>
+        <div style="display: flex; align-items: center; gap: 8px">
+          <h2>登录与系统设置</h2>
+          <span class="version-badge">v{{ appVersion }}</span>
+        </div>
         <button type="button" class="btn btn-ghost btn-sm" aria-label="关闭设置弹窗" @click="emit('close')">
           ✕
         </button>
