@@ -75,7 +75,7 @@ dotnet test tests/PixivBookmarkManager.Core.Tests
 
 ## 启动参数与数据位置
 
-默认数据目录位于**主程序所在目录的 `data/` 文件夹下**（方便直接查看、备份和管理；只有当程序目录不可写如 `Program Files` 时才自动回退到 `%LocalAppData%\PixivBookmarkManager`）。设置弹窗内可直接查看路径、打开目录或清除预览缓存。
+默认数据目录位于**主程序所在目录的 `data/` 文件夹下**（方便直接查看、备份和管理；当程序目录不可写如 `Program Files` 时自动回退到 `%LocalAppData%\PixivBookmarkManager`）。设置弹窗内可直接查看路径、打开目录或清除预览缓存。
 
 | 参数 / 环境变量 | 作用 |
 | :--- | :--- |
@@ -103,12 +103,6 @@ PixivBookmarkManager/
 └── tests/
     └── PixivBookmarkManager.Core.Tests/     # 单元测试
 ```
-
----
-
-## 版本规则
-
-版本按提交类型递增：`1.0` 为首个完整可用版，小修复 `+0.01`，功能新增 `+0.1`，大改版 `+1`。
 
 ---
 
