@@ -271,16 +271,6 @@ a {
   margin-right: 6px;
 }
 
-/* When embedded inside the dark WPF desktop window, hide the duplicate brand title so the top area stays clean and unified */
-html[data-desktop-host='1'] .brand {
-  display: none;
-}
-
-html[data-desktop-host='1'] .toolbar {
-  padding: 9px 16px;
-  gap: 8px;
-}
-
 .brand-dot {
   width: 10px;
   height: 10px;

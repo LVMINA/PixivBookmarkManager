@@ -198,7 +198,7 @@ const isBusy = computed(() => props.syncStatus.isRunning || props.downloadStatus
           打开下载目录
         </button>
         <button type="button" class="btn" @click="emit('reconcile')">
-          本地对账
+          一致性检查
         </button>
         <button type="button" class="btn" @click="emit('open-settings')">
           登录 / 设置

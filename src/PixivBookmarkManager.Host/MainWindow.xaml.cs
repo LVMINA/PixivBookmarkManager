@@ -28,7 +28,6 @@ public partial class MainWindow : Window
         _dataDirectory = dataDirectory;
 
         Title = $"Pixiv Bookmark Manager {AppVersion.Display}";
-        VersionBadgeText.Text = AppVersion.Display;
         ServerUrlText.Text = _serverUrl.Replace("http://", string.Empty, StringComparison.OrdinalIgnoreCase);
         Loaded += OnWindowLoaded;
         StateChanged += OnWindowStateChanged;
@@ -47,10 +46,6 @@ public partial class MainWindow : Window
             WebView.CoreWebView2.Settings.AreDevToolsEnabled = true;
             WebView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = true;
             WebView.CoreWebView2.Settings.UserAgent = PixivApiClient.DefaultUserAgent;
-
-            // Mark desktop host context so the embedded SPA hides duplicate brand header.
-            await WebView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
-                "document.documentElement.dataset.desktopHost = '1';");
 
             // Open target=_blank links (e.g. Pixiv original artwork pages) in system browser
             WebView.CoreWebView2.NewWindowRequested += (_, args) =>

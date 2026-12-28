@@ -30,6 +30,7 @@ const viewLayout = ref<'single' | 'strip'>('single')
 const showSidebar = ref(true)
 
 const scale = ref(1)
+const rotation = ref(0)
 const naturalMode = ref(false)
 const panX = ref(0)
 const panY = ref(0)
@@ -37,6 +38,11 @@ const dragging = ref(false)
 const imgLoading = ref(false)
 const imgError = ref(false)
 const mediaCacheBust = ref(0)
+
+const stageEl = ref<HTMLElement | null>(null)
+const stageWidth = ref(0)
+const stageHeight = ref(0)
+let stageObserver: ResizeObserver | null = null
 
 let dragStartX = 0
 let dragStartY = 0
@@ -57,6 +63,12 @@ const artworkUrl = computed(() =>
 
 const isUgoira = computed(() => props.illust?.illustType === 2)
 const isMultiPage = computed(() => pages.value.length > 1)
+const normalizedRotation = computed(() => ((rotation.value % 360) + 360) % 360)
+const isQuarterTurn = computed(() => normalizedRotation.value === 90 || normalizedRotation.value === 270)
+const hasTransformModified = computed(
+  () => scale.value !== 1 || naturalMode.value || normalizedRotation.value !== 0,
+)
+
 const formattedDate = computed(() => {
   if (!props.illust?.createDate) return ''
   const dt = new Date(props.illust.createDate)
@@ -65,16 +77,20 @@ const formattedDate = computed(() => {
 })
 
 const stageTransformStyle = computed(() => {
-  if (naturalMode.value) {
-    return {
-      transform: `translate(${panX.value}px, ${panY.value}px) scale(${scale.value})`,
-      cursor: dragging.value ? 'grabbing' : 'grab',
-    }
+  const style: Record<string, string> = {
+    transform: `translate(${panX.value}px, ${panY.value}px) scale(${scale.value}) rotate(${rotation.value}deg)`,
+    cursor: naturalMode.value || scale.value > 1
+      ? (dragging.value ? 'grabbing' : 'grab')
+      : 'zoom-in',
   }
-  return {
-    transform: `translate(${panX.value}px, ${panY.value}px) scale(${scale.value})`,
-    cursor: scale.value > 1 ? (dragging.value ? 'grabbing' : 'grab') : 'zoom-in',
+
+  // When rotated 90°/270° in fit mode, swap max-width/max-height against stage bounds so nothing clips.
+  if (!naturalMode.value && isQuarterTurn.value && stageWidth.value > 0 && stageHeight.value > 0) {
+    style.maxWidth = `${Math.max(120, stageHeight.value - 32)}px`
+    style.maxHeight = `${Math.max(120, stageWidth.value - 112)}px`
   }
+
+  return style
 })
 
 function withBust(url: string): string {
@@ -82,11 +98,27 @@ function withBust(url: string): string {
   return `${url}${url.includes('?') ? '&' : '?'}v=${mediaCacheBust.value}`
 }
 
-function resetZoom() {
+function resetTransform() {
+  scale.value = 1
+  rotation.value = 0
+  naturalMode.value = false
+  panX.value = 0
+  panY.value = 0
+}
+
+function resetZoomOnly() {
   scale.value = 1
   naturalMode.value = false
   panX.value = 0
   panY.value = 0
+}
+
+function rotateBy(deltaDeg: number) {
+  rotation.value += deltaDeg
+  if (!naturalMode.value && scale.value <= 1) {
+    panX.value = 0
+    panY.value = 0
+  }
 }
 
 function zoomBy(delta: number) {
@@ -100,7 +132,7 @@ function zoomBy(delta: number) {
 
 function toggleNaturalMode() {
   if (naturalMode.value) {
-    resetZoom()
+    resetZoomOnly()
   } else {
     naturalMode.value = true
     scale.value = 1
@@ -111,7 +143,7 @@ function toggleNaturalMode() {
 
 function handleDoubleClick() {
   if (scale.value > 1 || naturalMode.value) {
-    resetZoom()
+    resetZoomOnly()
   } else {
     scale.value = 2
   }
@@ -152,7 +184,7 @@ function setPage(index: number) {
   const target = Math.min(Math.max(0, index), pages.value.length - 1)
   if (target === activePageIndex.value) return
   activePageIndex.value = target
-  resetZoom()
+  resetTransform()
   imgLoading.value = true
   imgError.value = false
 }
@@ -248,6 +280,22 @@ function handleKeydown(event: KeyboardEvent) {
         nextPage()
       }
       break
+    case 'q':
+    case 'Q':
+      if (activePage.value?.mediaKind === 'image' && viewLayout.value === 'single') {
+        event.preventDefault()
+        rotateBy(-90)
+      }
+      break
+    case 'r':
+    case 'R':
+    case 'e':
+    case 'E':
+      if (activePage.value?.mediaKind === 'image' && viewLayout.value === 'single') {
+        event.preventDefault()
+        rotateBy(90)
+      }
+      break
     case '+':
     case '=':
       event.preventDefault()
@@ -259,7 +307,7 @@ function handleKeydown(event: KeyboardEvent) {
       break
     case '0':
       event.preventDefault()
-      resetZoom()
+      resetTransform()
       break
     case 'i':
     case 'I':
@@ -273,13 +321,30 @@ function handleKeydown(event: KeyboardEvent) {
   }
 }
 
+watch(stageEl, (el) => {
+  stageObserver?.disconnect()
+  stageObserver = null
+  if (!el) return
+
+  stageWidth.value = el.clientWidth
+  stageHeight.value = el.clientHeight
+  stageObserver = new ResizeObserver((entries) => {
+    const rect = entries[0]?.contentRect
+    if (rect) {
+      stageWidth.value = rect.width
+      stageHeight.value = rect.height
+    }
+  })
+  stageObserver.observe(el)
+})
+
 watch(
   () => props.illust?.illustId ?? null,
   (id) => {
     if (id !== null) {
       activePageIndex.value = 0
       viewLayout.value = 'single'
-      resetZoom()
+      resetTransform()
       mediaDetail.value = null
       window.addEventListener('keydown', handleKeydown)
       void fetchMediaDetail(id)
@@ -292,7 +357,6 @@ watch(
   { immediate: true },
 )
 
-// When a background download finishes while the lightbox is open, refresh media to switch immediately to local file / playable ugoira.
 watch(
   () => props.downloadStatus.isRunning,
   (isRunning, wasRunning) => {
@@ -305,6 +369,7 @@ watch(
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleKeydown)
+  stageObserver?.disconnect()
 })
 </script>
 
@@ -314,7 +379,7 @@ onBeforeUnmount(() => {
     class="lightbox-backdrop"
     role="dialog"
     aria-modal="true"
-    :aria-label="`赏图：${illust.title || `#${illust.illustId}`}`"
+    :aria-label="`查看大图：${illust.title || `#${illust.illustId}`}`"
   >
     <!-- Top Control Bar -->
     <header class="lightbox-topbar">
@@ -347,11 +412,23 @@ onBeforeUnmount(() => {
           >
             {{ naturalMode ? '适应窗口' : '原尺寸 1:1' }}
           </button>
+
+          <button type="button" class="btn btn-sm" title="向左旋转 90° (Q)" @click="rotateBy(-90)">
+            ↺ 左转
+          </button>
+          <button type="button" class="btn btn-sm" title="向右旋转 90° (R / E)" @click="rotateBy(90)">
+            ↻ 右转
+          </button>
+          <span v-if="normalizedRotation !== 0" class="lightbox-pill">
+            {{ normalizedRotation }}°
+          </span>
+
           <button
-            v-if="scale !== 1 || naturalMode"
+            v-if="hasTransformModified"
             type="button"
             class="btn btn-ghost btn-sm"
-            @click="resetZoom"
+            title="重置缩放与旋转 (0)"
+            @click="resetTransform"
           >
             重置
           </button>
@@ -394,7 +471,6 @@ onBeforeUnmount(() => {
     <!-- Main Body: Stage + Optional Info Sidebar -->
     <div class="lightbox-body">
       <div class="lightbox-stage-wrap">
-        <!-- Prev / Next Artwork Arrows -->
         <button
           v-if="canPrev"
           type="button"
@@ -416,11 +492,7 @@ onBeforeUnmount(() => {
           ›
         </button>
 
-        <!-- Loading / Error / Empty / Media Stage -->
-        <div
-          v-if="mediaLoading && pages.length === 0"
-          class="lightbox-state-box"
-        >
+        <div v-if="mediaLoading && pages.length === 0" class="lightbox-state-box">
           <p>正在解析作品高清原图...</p>
         </div>
 
@@ -431,7 +503,6 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
-        <!-- Undownloaded Ugoira or Unavailable Work Prompt -->
         <div v-else-if="pages.length === 0" class="lightbox-state-box">
           <img
             class="lightbox-ugoira-preview"
@@ -450,7 +521,6 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
-        <!-- Long Strip Mode (Multi-Page Vertical Scroll) -->
         <div v-else-if="viewLayout === 'strip'" class="lightbox-strip-container">
           <figure v-for="p in pages" :key="p.pageIndex" class="lightbox-strip-item">
             <figcaption class="lightbox-strip-caption">
@@ -466,9 +536,9 @@ onBeforeUnmount(() => {
           </figure>
         </div>
 
-        <!-- Single Page Mode -->
         <div
           v-else
+          ref="stageEl"
           class="lightbox-single-stage"
           @wheel="handleWheel"
           @pointerdown="handlePointerDown"
@@ -513,7 +583,6 @@ onBeforeUnmount(() => {
           </template>
         </div>
 
-        <!-- Multi-Page Bottom Switcher (Single Page Mode) -->
         <div v-if="viewLayout === 'single' && isMultiPage" class="lightbox-page-bar">
           <button
             type="button"
@@ -548,7 +617,6 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- Collapsible Right Info Sidebar -->
       <aside v-if="showSidebar" class="lightbox-sidebar" aria-label="作品详细信息">
         <h3 class="lightbox-info-title">
           {{ illust.title || `#${illust.illustId}` }}
@@ -636,7 +704,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="lightbox-shortcuts-hint">
-          快捷键：←/→ 切作品 · ↑/↓ 或 A/D 翻页 · 滚轮缩放 · 双击切换 1:1 · Space 勾选 · I 侧栏 · Esc 关闭
+          快捷键：←/→ 切作品 · ↑/↓ 或 A/D 翻页 · Q/R 旋转 · 滚轮缩放 · 双击切换 1:1 · 0 重置 · Space 勾选 · I 侧栏 · Esc 关闭
         </div>
       </aside>
     </div>

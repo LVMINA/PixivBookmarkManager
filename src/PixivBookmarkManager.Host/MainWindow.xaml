@@ -113,37 +113,16 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- Unified Sleek Dark Title Bar (Zero White Chrome, Seamless with Vue Dark Canvas) -->
+            <!-- Unified Sleek Dark Title Bar (Zero White Chrome; IP:Port only on left) -->
             <Border Grid.Row="0" Background="#0F1116" BorderBrush="#282E3E" BorderThickness="0,0,0,1">
                 <DockPanel LastChildFill="False">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0" DockPanel.Dock="Left">
-                        <Border Width="8" Height="8" CornerRadius="2.5" Background="#0096FA" Margin="0,0,8,0" VerticalAlignment="Center" />
-                        <TextBlock Text="Pixiv 收藏管理器"
-                                   Foreground="#EEF2F9"
-                                   FontWeight="SemiBold"
-                                   FontSize="12"
-                                   VerticalAlignment="Center" />
-                        <Border Background="#1E222D"
-                                BorderBrush="#374056"
-                                BorderThickness="1"
-                                CornerRadius="9"
-                                Padding="6,1"
-                                Margin="8,0,0,0"
-                                VerticalAlignment="Center">
-                            <TextBlock x:Name="VersionBadgeText"
-                                       Text="v1.3"
-                                       Foreground="#A2AEC4"
-                                       FontSize="10.5"
-                                       FontWeight="SemiBold"
-                                       VerticalAlignment="Center" />
-                        </Border>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0" DockPanel.Dock="Left">
                         <Button x:Name="ServerUrlPill"
                                 Style="{StaticResource TitleUtilityButtonStyle}"
-                                Margin="10,0,0,0"
-                                Height="20"
-                                Padding="7,0"
-                                FontSize="11"
-                                Foreground="#6E7A92"
+                                Height="22"
+                                Padding="8,0"
+                                FontSize="11.5"
+                                Foreground="#8B9BB4"
                                 ToolTip="点击复制本地服务地址"
                                 Click="OnCopyServerUrlClick">
                             <TextBlock x:Name="ServerUrlText" />

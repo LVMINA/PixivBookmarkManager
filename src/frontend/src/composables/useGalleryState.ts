@@ -29,7 +29,7 @@ export function useGalleryState() {
   const settingsOpen = ref(false)
   const thumbRefreshKey = ref(0)
   const activeViewerIllustId = ref<number | null>(null)
-  const appVersion = ref('1.3')
+  const appVersion = ref('1.4')
 
   const query = reactive<IllustQueryRequest>({
     visibility: null,
@@ -612,10 +612,10 @@ export function useGalleryState() {
     clearBanners()
     try {
       const result = await apiClient.reconcileDownloads()
-      infoBanner.value = `本地对账完成：扫描 ${result.scannedFiles} 个文件，完整匹配 ${result.matchedIllusts} 作品，新标记已下载 ${result.newlyMarkedDownloaded}，标记缺失 ${result.markedMissing}`
+      infoBanner.value = `一致性检查完成：扫描 ${result.scannedFiles} 个文件，完整匹配 ${result.matchedIllusts} 作品，新标记已下载 ${result.newlyMarkedDownloaded}，标记缺失 ${result.markedMissing}`
       await refreshAll({ preserveBanners: true })
     } catch (err) {
-      errorBanner.value = `本地对账失败：${extractErrorMessage(err)}`
+      errorBanner.value = `一致性检查失败：${extractErrorMessage(err)}`
     }
   }
 
